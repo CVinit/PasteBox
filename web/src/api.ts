@@ -424,6 +424,7 @@ export type ProviderConfigStatus = {
 
 export type ProviderStatus = {
   mailer: ProviderConfigStatus;
+  scanner?: ProviderConfigStatus;
   google: ProviderConfigStatus;
   github: ProviderConfigStatus;
   turnstile: ProviderConfigStatus;
@@ -559,10 +560,21 @@ export type AlertEvent = {
   updatedAt: string;
 };
 
+export type WorkerStatus = {
+  status: string;
+  online: boolean;
+  workerId?: string;
+  lastSeenAt?: string;
+  ageSeconds: number;
+  maxAgeSeconds: number;
+  message?: string;
+};
+
 export type RuntimePanel = {
   config: RuntimeConfig;
   resources: RuntimeResourceSnapshot;
   operational: OperationalMetrics;
+  worker?: WorkerStatus;
   alerts: AlertEvent[];
 };
 

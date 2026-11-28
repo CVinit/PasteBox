@@ -165,10 +165,10 @@ func (c ClamAV) ScanStream(ctx context.Context, fileName string, contentType str
 		if n > 0 {
 			binary.BigEndian.PutUint32(size[:], uint32(n))
 			if _, err := conn.Write(size[:]); err != nil {
-				return app.ScanResult{}, fmt.Errorf("write clamav chunk size: %w", err)
+				return app.ScanResult{}, clamAVWriteError("write clamav chunk size", conn, err)
 			}
 			if _, err := conn.Write(buf[:n]); err != nil {
-				return app.ScanResult{}, fmt.Errorf("write clamav chunk: %w", err)
+				return app.ScanResult{}, clamAVWriteError("write clamav chunk", conn, err)
 			}
 		}
 		if errors.Is(readErr, io.EOF) {
@@ -180,7 +180,7 @@ func (c ClamAV) ScanStream(ctx context.Context, fileName string, contentType str
 	}
 	binary.BigEndian.PutUint32(size[:], 0)
 	if _, err := conn.Write(size[:]); err != nil {
-		return app.ScanResult{}, fmt.Errorf("finish clamav stream: %w", err)
+		return app.ScanResult{}, clamAVWriteError("finish clamav stream", conn, err)
 	}
 	response, err := io.ReadAll(io.LimitReader(conn, 4096))
 	if err != nil {
@@ -189,12 +189,64 @@ func (c ClamAV) ScanStream(ctx context.Context, fileName string, contentType str
 	return parseClamAVResponse(string(response), fileName, contentType)
 }
 
+// PingClamAV verifies that clamd is accepting commands by sending zPING\0 and
+// checking for a PONG response.
+func PingClamAV(ctx context.Context, addr string, timeout time.Duration) error {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return errors.New("PASTEBOX_CLAMAV_ADDR is required when PASTEBOX_SCANNER_PROVIDER=clamav")
+	}
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	dialer := net.Dialer{Timeout: timeout}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return fmt.Errorf("connect clamav: %w", err)
+	}
+	defer conn.Close()
+	stopCancel := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopCancel()
+
+	deadline := time.Now().Add(timeout)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	_ = conn.SetDeadline(deadline)
+
+	if _, err := io.WriteString(conn, "zPING\x00"); err != nil {
+		return fmt.Errorf("ping clamav: %w", err)
+	}
+	response, err := io.ReadAll(io.LimitReader(conn, 128))
+	if err != nil {
+		return fmt.Errorf("read clamav ping response: %w", err)
+	}
+	trimmed := trimClamAVResponse(string(response))
+	if trimmed != "PONG" {
+		return fmt.Errorf("unexpected clamav ping response %q", trimmed)
+	}
+	return nil
+}
+
+func clamAVWriteError(op string, conn net.Conn, writeErr error) error {
+	_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	reply, _ := io.ReadAll(io.LimitReader(conn, 512))
+	if trimmed := trimClamAVResponse(string(reply)); trimmed != "" {
+		return fmt.Errorf("%s: clamav replied %q: %w", op, trimmed, writeErr)
+	}
+	return fmt.Errorf("%s: %w", op, writeErr)
+}
+
+func trimClamAVResponse(response string) string {
+	return strings.Trim(response, " \t\r\n\x00")
+}
+
 func parseClamAVResponse(response string, fileName string, contentType string) (app.ScanResult, error) {
-	trimmed := strings.TrimSpace(response)
+	trimmed := trimClamAVResponse(response)
 	if strings.Contains(trimmed, " FOUND") {
 		risk := "malware_detected"
 		if parts := strings.Split(trimmed, ":"); len(parts) > 1 {
-			detail := strings.TrimSpace(strings.TrimSuffix(parts[len(parts)-1], "FOUND"))
+			detail := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(parts[len(parts)-1]), "FOUND"))
 			if detail != "" {
 				risk = sanitizeRisk(detail)
 			}

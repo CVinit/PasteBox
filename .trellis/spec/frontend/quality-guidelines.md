@@ -920,3 +920,99 @@ Browser checks still cover geometry, focus and actions; SSR is not browser proof
 - Wrong: `{paste.scanStatus}` or new scan-permission logic in a presentation card.
 - Correct: `attachmentScanDetail(paste, locale, "owner")` for localized metadata,
   while real file downloads retain their own attachment-level permission checks.
+
+## Scenario: Passwordless Share Auto-Open And Swiss Utility Visual Baseline
+
+### 1. Scope / Trigger
+
+- Trigger: Any frontend change touching `PublicShareScreen`, `/s/<token>` route
+  handling, shared admin queue/worker diagnostics, or the global visual theme in
+  `web/src/styles.css`.
+
+### 2. Signatures
+
+- `App` share gate state: `PublicShareGate = "loading" | "open" | "password" | "login" | "error"`
+  and `autoOpenedShareToken` ref guard in `web/src/App.tsx`.
+- `PublicShareScreen` props: `gate`, `token`, `password`, `error`, `unlocked`,
+  and handlers (`onUnlock`, `onLogin`, `onPasswordChange`) in `web/src/App.tsx`.
+- API fields: `ProviderStatus.scanner` and `RuntimePanel.worker` (`WorkerStatus`)
+  in `web/src/api.ts`.
+- Visual tokens: Swiss Precision light utility palette in `web/src/styles.css`
+  (`--bg`, `--panel`, `--ink`, `--brand-teal: #2563eb`, semantic status colors).
+
+### 3. Contracts
+
+- Visiting `/s/<token>` must automatically probe `client.accessShare(token, "")`
+  exactly once per token (guarded by `autoOpenedShareToken` ref so React
+  StrictMode does not double-consume `maxVisits`).
+- Passwordless shares transition directly from `loading` to `open` without
+  rendering a password input or editable raw share token input.
+- Password-protected shares (`invalid_share_password`) transition to `password`
+  with an auto-focused password input and submit button only — no raw token
+  field and no premature error banner on the initial auto-probe; inline errors
+  appear only after an explicit wrong password submission.
+- Login-required shares (`login_required`) transition to `login`; expired,
+  revoked, or destroyed shares transition to `error`.
+- Do not render decorative AI clay illustrations (`clay-hero-ai.png`,
+  `clay-footer-ai.png`) on landing, auth, public share, legal, or footer chrome.
+- Admin Services and Overview must render Worker heartbeat status (with alert
+  styling on `stale`/`missing`) and ClamAV scanner verification; Admin Queues
+  must surface `scanJobs`, `scanFailures`, and `failedJobs` error messages with
+  direct retry triggers.
+- Preserve all PostCSS layout and contrast invariants checked by
+  `scripts/test-web-workspace-layout.cjs`, `scripts/test-web-admin.cjs`, and
+  `scripts/check-web-launch-surfaces.mjs`.
+
+### 4. Validation & Error Matrix
+
+- Passwordless `/s/<token>` -> single auto `accessShare(token, "")` -> `open`
+  view, zero password/token inputs.
+- Password-protected `/s/<token>` -> initial `401 invalid_share_password` ->
+  `password` gate with empty error state -> wrong manual entry shows inline
+  error.
+- Login-required `/s/<token>` -> `401 login_required` -> `login` gate.
+- Expired/revoked `/s/<token>` -> `error` gate with localized reason.
+- Desktop (1440px) and mobile (375px) across landing, share, workspace, and
+  admin -> zero horizontal page overflow (`scrollWidth <= clientWidth`).
+
+### 5. Good/Base/Bad Cases
+
+- Good: Recipient opens a passwordless file link and immediately sees the claim
+  and clean-scan download action on a single focused card.
+- Base: Password-protected links open cleanly into a single focused unlock card
+  without exposing raw share tokens or duplicate footer artwork.
+- Bad: Requiring a manual click on an "Open" form with a raw token input for
+  every passwordless share, or calling `accessShare` twice under StrictMode.
+
+### 6. Tests Required
+
+- `scripts/test-web-workspace-layout.cjs`: assert zero clay image references,
+  StrictMode auto-open guard, passwordless SSR render with no password/token
+  inputs, and password-gate SSR render.
+- Run `make test-web`, `node scripts/check-web-launch-surfaces.mjs`, and
+  `make sync-static` before Go build/tests.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```tsx
+// Unconditionally forces password/token form even when no password was set.
+<form onSubmit={onOpen}>
+  <input value={token} onChange={...} />
+  <input type="password" value={password} onChange={...} />
+  <button>Open</button>
+</form>
+```
+
+#### Correct
+
+```tsx
+// Auto-probe once per token on mount; render password gate only when required.
+if (gate === "password") {
+  return <PasswordUnlockCard error={error} onSubmit={onUnlock} />;
+}
+if (gate === "open" && unlocked) {
+  return <UnlockedShareView share={unlocked} />;
+}
+```

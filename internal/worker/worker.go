@@ -88,7 +88,7 @@ func NewRunnerWithMail(jobs JobStore, mails MailStore, mailSender MailSender, se
 		cfg.MaxAttempts = 5
 	}
 	if cfg.PollInterval <= 0 {
-		cfg.PollInterval = 30 * time.Second
+		cfg.PollInterval = 3 * time.Second
 	}
 	if cfg.LeaseDuration <= 0 {
 		cfg.LeaseDuration = 15 * time.Minute
@@ -155,15 +155,16 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 
 	summary.Seen = len(jobs)
 	for _, job := range jobs {
-		r.cfg.Logger.Debug("worker job started", "kind", job.Kind, "attempts", job.Attempts)
+		r.cfg.Logger.Debug("worker job started", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts)
 		if err := r.handleJob(ctx, job); err != nil {
 			if updateErr := r.markJobFailedOrRetry(ctx, job, err); updateErr != nil {
 				return summary, updateErr
 			}
-			r.cfg.Logger.Debug("worker job retry scheduled", "kind", job.Kind, "attempts", job.Attempts+1)
-			if job.Attempts+1 >= r.cfg.MaxAttempts {
+			if job.Attempts+1 >= r.cfg.MaxAttempts || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				r.cfg.Logger.Error("worker job failed permanently", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts+1, "error", err)
 				summary.Failed++
 			} else {
+				r.cfg.Logger.Warn("worker job retry scheduled", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts+1, "error", err)
 				summary.Retried++
 			}
 			continue
@@ -171,7 +172,7 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 		if err := r.markJobCompleted(ctx, job); err != nil {
 			return summary, err
 		}
-		r.cfg.Logger.Debug("worker job completed", "kind", job.Kind, "attempts", job.Attempts+1)
+		r.cfg.Logger.Debug("worker job completed", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts+1)
 		summary.Completed++
 	}
 	if r.mails == nil || r.mailSender == nil {
@@ -190,15 +191,16 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 	r.cfg.Logger.Debug("worker mail polled", "count", len(mails), "batch_size", r.cfg.BatchSize)
 	summary.MailSeen = len(mails)
 	for _, mail := range mails {
-		r.cfg.Logger.Debug("worker mail started", "attempts", mail.Attempts)
+		r.cfg.Logger.Debug("worker mail started", "mailId", mail.ID, "attempts", mail.Attempts)
 		if err := r.mailSender.Send(ctx, mail.To, mail.Subject, mail.Body); err != nil {
 			if updateErr := r.markMailFailedOrRetry(ctx, mail, err); updateErr != nil {
 				return summary, updateErr
 			}
-			r.cfg.Logger.Debug("worker mail retry scheduled", "attempts", mail.Attempts+1)
-			if mail.Attempts+1 >= r.cfg.MaxAttempts {
+			if mail.Attempts+1 >= r.cfg.MaxAttempts || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				r.cfg.Logger.Error("worker mail failed permanently", "mailId", mail.ID, "attempts", mail.Attempts+1, "error", err)
 				summary.MailFailed++
 			} else {
+				r.cfg.Logger.Warn("worker mail retry scheduled", "mailId", mail.ID, "attempts", mail.Attempts+1, "error", err)
 				summary.MailRetried++
 			}
 			continue
@@ -206,7 +208,7 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 		if err := r.markMailSent(ctx, mail); err != nil {
 			return summary, err
 		}
-		r.cfg.Logger.Debug("worker mail sent", "attempts", mail.Attempts+1)
+		r.cfg.Logger.Debug("worker mail sent", "mailId", mail.ID, "attempts", mail.Attempts+1)
 		summary.MailSent++
 	}
 	if summary.Seen > 0 || summary.MailSeen > 0 {

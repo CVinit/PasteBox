@@ -386,8 +386,7 @@ const adminTabOptions: Array<{
 ];
 const logLevelOptions: LogLevel[] = ["debug", "info", "warn", "error"];
 
-const clayHeroAsset = "/assets/clay-hero-ai.png";
-const clayFooterAsset = "/assets/clay-footer-ai.png";
+type PublicShareGate = "loading" | "open" | "password" | "login" | "error";
 
 const shareTokenFromPath =
   typeof window !== "undefined" && window.location.pathname.startsWith("/s/")
@@ -1015,6 +1014,26 @@ const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     providerTestOk: "Last test passed",
     providerTestMissingConfig: "Test blocked by missing configuration",
     providerTestSendFailed: "Test delivery failed",
+    providerTestClamavUnreachable: "ClamAV unreachable (PING failed)",
+    providerTestS3Unreachable: "Object storage unreachable",
+    scannerService: "Malware scanner",
+    workerStatus: "Background worker",
+    workerOnline: "Online",
+    workerOffline: "Heartbeat stale — virus scans cannot run",
+    workerMissing: "No heartbeat — check worker container",
+    workerUnknown: "Status unavailable",
+    scanJobs: "Pending scan jobs",
+    retryScanNow: "Retry scan",
+    shareLoading: "Opening shared content...",
+    sharePasswordTitle: "Password protected",
+    sharePasswordSubtitle:
+      "Enter the password from the sender to unlock these files.",
+    shareUnlock: "Unlock",
+    shareLoginTitle: "Sign in required",
+    shareLoginSubtitle:
+      "The sender restricted this share to signed-in PasteBox accounts.",
+    shareUnavailableTitle: "Share unavailable",
+    backToPickup: "Back to home",
     alertCpuHigh: "PasteBox CPU usage high",
     alertMemoryHigh: "PasteBox memory usage high",
     alertDiskHigh: "PasteBox disk usage high",
@@ -1449,6 +1468,24 @@ const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     providerTestOk: "最近测试通过",
     providerTestMissingConfig: "缺少配置，未执行测试",
     providerTestSendFailed: "测试发送失败",
+    providerTestClamavUnreachable: "无法连接 ClamAV（PING 失败）",
+    providerTestS3Unreachable: "无法连接对象存储",
+    scannerService: "病毒扫描引擎",
+    workerStatus: "后台 Worker",
+    workerOnline: "在线运行",
+    workerOffline: "心跳超时（病毒扫描无法执行）",
+    workerMissing: "未检测到心跳（请检查 worker 容器）",
+    workerUnknown: "状态未知",
+    scanJobs: "待扫描任务",
+    retryScanNow: "重试扫描",
+    shareLoading: "正在打开分享内容...",
+    sharePasswordTitle: "此分享受密码保护",
+    sharePasswordSubtitle: "请输入发送者提供的密码以解锁并取件。",
+    shareUnlock: "解锁查看",
+    shareLoginTitle: "需要登录才能访问",
+    shareLoginSubtitle: "发送者已限制此分享仅允许已登录的 PasteBox 账号访问。",
+    shareUnavailableTitle: "无法打开该分享",
+    backToPickup: "返回取件首页",
     alertCpuHigh: "PasteBox CPU 使用率过高",
     alertMemoryHigh: "PasteBox 内存使用率过高",
     alertDiskHigh: "PasteBox 磁盘使用率过高",
@@ -1866,6 +1903,24 @@ const copy: Record<Locale, Record<string, string>> = {
     providerTestOk: "最近測試通過",
     providerTestMissingConfig: "缺少設定，未執行測試",
     providerTestSendFailed: "測試傳送失敗",
+    providerTestClamavUnreachable: "無法連線 ClamAV（PING 失敗）",
+    providerTestS3Unreachable: "無法連線物件儲存",
+    scannerService: "病毒掃描引擎",
+    workerStatus: "背景 Worker",
+    workerOnline: "線上執行",
+    workerOffline: "心跳逾時（病毒掃描無法執行）",
+    workerMissing: "未偵測到心跳（請檢查 worker 容器）",
+    workerUnknown: "狀態未知",
+    scanJobs: "待掃描任務",
+    retryScanNow: "重試掃描",
+    shareLoading: "正在開啟分享內容...",
+    sharePasswordTitle: "此分享受密碼保護",
+    sharePasswordSubtitle: "請輸入傳送者提供的密碼以解鎖並取件。",
+    shareUnlock: "解鎖檢視",
+    shareLoginTitle: "需要登入才能存取",
+    shareLoginSubtitle: "傳送者已限制此分享僅允許已登入的 PasteBox 帳號存取。",
+    shareUnavailableTitle: "無法開啟該分享",
+    backToPickup: "返回取件首頁",
     alertCpuHigh: "PasteBox CPU 使用率過高",
     alertMemoryHigh: "PasteBox 記憶體使用率過高",
     alertDiskHigh: "PasteBox 磁碟使用率過高",
@@ -2259,6 +2314,26 @@ const copy: Record<Locale, Record<string, string>> = {
     providerTestOk: "Última prueba correcta",
     providerTestMissingConfig: "Prueba bloqueada por configuración faltante",
     providerTestSendFailed: "Falló el envío de prueba",
+    providerTestClamavUnreachable: "ClamAV no disponible (falló PING)",
+    providerTestS3Unreachable: "Almacenamiento de objetos no disponible",
+    scannerService: "Escáner antivirus",
+    workerStatus: "Worker en segundo plano",
+    workerOnline: "En línea",
+    workerOffline: "Latido caducado: los escaneos no se ejecutan",
+    workerMissing: "Sin latido: verifica el contenedor worker",
+    workerUnknown: "Estado no disponible",
+    scanJobs: "Escaneos pendientes",
+    retryScanNow: "Reintentar escaneo",
+    shareLoading: "Abriendo contenido compartido...",
+    sharePasswordTitle: "Protegido con contraseña",
+    sharePasswordSubtitle:
+      "Introduce la contraseña del remitente para desbloquear estos archivos.",
+    shareUnlock: "Desbloquear",
+    shareLoginTitle: "Inicio de sesión requerido",
+    shareLoginSubtitle:
+      "El remitente restringió este enlace a cuentas iniciadas en PasteBox.",
+    shareUnavailableTitle: "Enlace no disponible",
+    backToPickup: "Volver al inicio",
     alertCpuHigh: "Uso elevado de CPU de PasteBox",
     alertMemoryHigh: "Uso elevado de memoria de PasteBox",
     alertDiskHigh: "Uso elevado de disco de PasteBox",
@@ -2502,10 +2577,13 @@ const providerCopyKeys: Record<string, string> = {
   cloudflare_turnstile: "turnstileChallenge",
   turnstile: "turnstileChallenge",
   s3: "objectStorage",
+  scanner: "scannerService",
+  heuristic: "scannerHeuristic",
 };
 
 const providerBrandLabels: Record<string, string> = {
   smtp: "SMTP",
+  clamav: "ClamAV",
   telegram: "Telegram",
   stripe: "Stripe",
   epusdt: "Epusdt",
@@ -2513,6 +2591,8 @@ const providerBrandLabels: Record<string, string> = {
 
 const providerFieldCopyKeys: Record<string, string> = {
   "mailer.provider": "provider",
+  "scanner.provider": "scannerProvider",
+  "scanner.clamav_addr": "clamavAddress",
   "smtp.host": "smtpHost",
   "smtp.from_email": "fromEmail",
   "smtp.password": "password",
@@ -2615,6 +2695,10 @@ function providerFieldLabel(field: string, t: Translate): string {
 function providerTestStatusLabel(status: string, t: Translate): string {
   if (status === "ok") return t("providerTestOk");
   if (status === "send_failed") return t("providerTestSendFailed");
+  if (status === "clamav_unreachable") {
+    return t("providerTestClamavUnreachable");
+  }
+  if (status === "s3_unreachable") return t("providerTestS3Unreachable");
   if (status.startsWith("missing_")) return t("providerTestMissingConfig");
   return humanizeIdentifier(status);
 }
@@ -4006,8 +4090,12 @@ function App() {
   const [sendSettings, setSendSettings] =
     useState<SendSettings>(defaultSendSettings);
   const [shareToken, setShareToken] = useState("");
-  const [publicShareToken, setPublicShareToken] = useState(shareTokenFromPath);
+  const [publicShareToken] = useState(shareTokenFromPath);
   const [publicSharePassword, setPublicSharePassword] = useState("");
+  const [publicShareGate, setPublicShareGate] = useState<PublicShareGate>(
+    shareTokenFromPath ? "loading" : "error",
+  );
+  const autoOpenedShareToken = useRef("");
   const [shareAccess, setShareAccess] = useState<{
     paste: Paste;
     share: Share;
@@ -5007,21 +5095,57 @@ function App() {
     return apiError.message || transferCopyFor(locale).claimFailed;
   }
 
-  async function openPublicShare() {
+  async function openPublicShare(
+    passwordOverride?: string,
+    options?: { silentPasswordPrompt?: boolean },
+  ) {
+    const token = publicShareToken.trim();
+    if (!token) {
+      setShareAccess(null);
+      setPublicShareGate("error");
+      return;
+    }
+    const password =
+      passwordOverride !== undefined ? passwordOverride : publicSharePassword;
     setBusy(true);
     setMessage("");
     try {
-      setShareAccess(
-        await client.accessShare(publicShareToken, publicSharePassword),
-      );
+      const result = await client.accessShare(token, password);
+      setShareAccess(result);
+      setPublicShareGate("open");
     } catch (error) {
       // The content is gone, so the page must not keep showing a stale view.
       setShareAccess(null);
-      setMessage(publicShareFailureMessage(error));
+      const apiError = error as ApiError;
+      if (apiError.code === "invalid_share_password") {
+        setPublicShareGate("password");
+        setMessage(
+          options?.silentPasswordPrompt ? "" : publicShareFailureMessage(error),
+        );
+      } else if (apiError.code === "login_required") {
+        setPublicShareGate("login");
+        setMessage("");
+      } else {
+        setPublicShareGate("error");
+        setMessage(publicShareFailureMessage(error));
+      }
     } finally {
       setBusy(false);
     }
   }
+
+  // Open passwordless shares immediately upon arriving at /s/<token> so
+  // recipients never land on an unnecessary password form. The ref prevents
+  // React StrictMode's double-mount from sending two access requests.
+  useEffect(() => {
+    if (!publicShareToken || publicPage) return;
+    if (autoOpenedShareToken.current === publicShareToken) return;
+    autoOpenedShareToken.current = publicShareToken;
+    setPublicShareGate("loading");
+    setShareAccess(null);
+    setMessage("");
+    void openPublicShare("", { silentPasswordPrompt: true });
+  }, [publicPage, publicShareToken]);
 
   // claimPublicShare spends one anonymous claim slot and then re-opens the page,
   // so what the recipient sees is the server's answer — the claimed session and,
@@ -5621,6 +5745,11 @@ function App() {
     await refreshAdmin();
   }
 
+  async function adminRetryScan(attachmentId: string) {
+    await run(() => client.adminRetryScan(attachmentId), t("retryScanNow"));
+    await refreshAdmin();
+  }
+
   async function createRedemptionBatch() {
     const created = await run(
       () =>
@@ -5676,13 +5805,12 @@ function App() {
   if (publicShareToken) {
     return (
       <PublicShareScreen
-        token={publicShareToken}
+        gate={publicShareGate}
         password={publicSharePassword}
         access={shareAccess}
         message={message}
         busy={busy}
         claimBusy={claimBusy}
-        onToken={setPublicShareToken}
         onPassword={setPublicSharePassword}
         onOpen={() => void openPublicShare()}
         onClaim={() => void claimPublicShare()}
@@ -7589,6 +7717,26 @@ function App() {
                         {t("files")}
                       </span>
                     </article>
+                    <article
+                      className={`list-card ${
+                        adminData.runtimePanel?.worker?.status === "missing" ||
+                        adminData.runtimePanel?.worker?.status === "stale"
+                          ? "list-card--alert"
+                          : ""
+                      }`}
+                    >
+                      <strong>{t("workerStatus")}</strong>
+                      <span>
+                        {adminData.runtimePanel?.worker?.status === "ok"
+                          ? `${t("workerOnline")} (${adminData.runtimePanel.worker.workerId || "worker"}, ${adminData.runtimePanel.worker.ageSeconds}s)`
+                          : adminData.runtimePanel?.worker?.status === "stale"
+                            ? t("workerOffline")
+                            : adminData.runtimePanel?.worker?.status ===
+                                "missing"
+                              ? t("workerMissing")
+                              : t("workerUnknown")}
+                      </span>
+                    </article>
                   </section>
                 ) : null}
                 {adminTab === "services" ? (
@@ -8213,32 +8361,127 @@ function App() {
                 {adminTab === "queues" ? (
                   <section className="admin-section admin-section--wide">
                     <h3>{t("queues")}</h3>
-                    <article className="list-card">
-                      <strong>{t("scanFailures")}</strong>
-                      <span>{adminData.queues?.scanFailures.length ?? 0}</span>
-                    </article>
-                    <article className="list-card">
-                      <strong>{t("cleanupJobs")}</strong>
-                      <span>{adminData.queues?.cleanupJobs.length ?? 0}</span>
-                    </article>
-                    <article className="list-card">
-                      <strong>{t("cleanupFailures")}</strong>
-                      <span>
-                        {adminData.queues?.cleanupFailures.length ?? 0}
-                      </span>
-                    </article>
-                    <article className="list-card">
-                      <strong>{t("failedJobs")}</strong>
-                      <span>{adminData.queues?.failedJobs.length ?? 0}</span>
-                    </article>
-                    <article className="list-card">
-                      <strong>{t("queuedMails")}</strong>
-                      <span>{adminData.queues?.queuedMails.length ?? 0}</span>
-                    </article>
-                    <article className="list-card">
-                      <strong>{t("failedMails")}</strong>
-                      <span>{adminData.queues?.failedMails.length ?? 0}</span>
-                    </article>
+                    <div className="queue-summary-grid">
+                      <article className="list-card">
+                        <strong>{t("scanJobs")}</strong>
+                        <span>{adminData.queues?.scanJobs.length ?? 0}</span>
+                      </article>
+                      <article className="list-card">
+                        <strong>{t("scanFailures")}</strong>
+                        <span>
+                          {adminData.queues?.scanFailures.length ?? 0}
+                        </span>
+                      </article>
+                      <article className="list-card">
+                        <strong>{t("cleanupJobs")}</strong>
+                        <span>{adminData.queues?.cleanupJobs.length ?? 0}</span>
+                      </article>
+                      <article className="list-card">
+                        <strong>{t("cleanupFailures")}</strong>
+                        <span>
+                          {adminData.queues?.cleanupFailures.length ?? 0}
+                        </span>
+                      </article>
+                      <article className="list-card">
+                        <strong>{t("failedJobs")}</strong>
+                        <span>{adminData.queues?.failedJobs.length ?? 0}</span>
+                      </article>
+                      <article className="list-card">
+                        <strong>{t("queuedMails")}</strong>
+                        <span>{adminData.queues?.queuedMails.length ?? 0}</span>
+                      </article>
+                      <article className="list-card">
+                        <strong>{t("failedMails")}</strong>
+                        <span>{adminData.queues?.failedMails.length ?? 0}</span>
+                      </article>
+                    </div>
+                    {(adminData.queues?.scanJobs ?? [])
+                      .slice(0, 8)
+                      .map((job) => (
+                        <article className="list-card" key={job.id}>
+                          <div>
+                            <strong>
+                              {t("scanJobs")} ({job.targetId})
+                            </strong>
+                            <span>
+                              {adminStatusLabel(job.status, t)} · {job.attempts}{" "}
+                              {t("attempts")}
+                            </span>
+                            {job.error ? (
+                              <span className="queue-error-detail">
+                                {job.error}
+                              </span>
+                            ) : null}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void adminRetryScan(job.targetId)}
+                          >
+                            <RotateCcw size={16} aria-hidden="true" />
+                            {t("retryScanNow")}
+                          </button>
+                        </article>
+                      ))}
+                    {(adminData.queues?.scanFailures ?? [])
+                      .slice(0, 8)
+                      .map((job) => (
+                        <article className="list-card" key={job.id}>
+                          <div>
+                            <strong>
+                              {t("scanFailures")} ({job.targetId})
+                            </strong>
+                            <span>
+                              {adminStatusLabel(job.status, t)} · {job.attempts}{" "}
+                              {t("attempts")}
+                            </span>
+                            {job.error ? (
+                              <span className="queue-error-detail">
+                                {job.error}
+                              </span>
+                            ) : null}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void adminRetryScan(job.targetId)}
+                          >
+                            <RotateCcw size={16} aria-hidden="true" />
+                            {t("retryScanNow")}
+                          </button>
+                        </article>
+                      ))}
+                    {(adminData.queues?.failedJobs ?? [])
+                      .filter((job) => job.kind !== "scan_failed")
+                      .slice(0, 8)
+                      .map((job) => (
+                        <article className="list-card" key={job.id}>
+                          <div>
+                            <strong>
+                              {job.kind} ({job.targetId})
+                            </strong>
+                            <span>
+                              {adminStatusLabel(job.status, t)} · {job.attempts}{" "}
+                              {t("attempts")}
+                            </span>
+                            {job.error ? (
+                              <span className="queue-error-detail">
+                                {job.error}
+                              </span>
+                            ) : null}
+                          </div>
+                          {job.kind === "scan" ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void adminRetryScan(job.targetId)}
+                            >
+                              <RotateCcw size={16} aria-hidden="true" />
+                              {t("retryScanNow")}
+                            </button>
+                          ) : null}
+                        </article>
+                      ))}
                     {(adminData.queues?.failedMails ?? [])
                       .slice(0, 5)
                       .map((mail) => (
@@ -10021,12 +10264,6 @@ function LandingPage({
         </div>
 
         <div className="landing-hero-art">
-          <img
-            alt=""
-            aria-hidden="true"
-            className="clay-scene landing-clay-scene"
-            src={clayHeroAsset}
-          />
           {guestUploads ? (
             <GuestWorkbench
               config={guestUploads}
@@ -10853,12 +11090,6 @@ function AuthScreen({
           <h1>{isRegister ? content.primaryCta : content.secondaryCta}</h1>
           <p>{content.subtitle}</p>
         </div>
-        <img
-          alt=""
-          aria-hidden="true"
-          className="clay-scene auth-clay-scene"
-          src={clayHeroAsset}
-        />
         <div className="auth-preview-card">
           {content.features.map((feature) => (
             <article key={feature.title}>
@@ -11093,13 +11324,12 @@ function AuthScreen({
 }
 
 function PublicShareScreen({
-  token,
+  gate,
   password,
   access,
   message,
   busy,
   claimBusy,
-  onToken,
   onPassword,
   onOpen,
   onClaim,
@@ -11108,7 +11338,7 @@ function PublicShareScreen({
   liveConnection,
   locale,
 }: {
-  token: string;
+  gate: PublicShareGate;
   password: string;
   access: {
     paste: Paste;
@@ -11118,7 +11348,6 @@ function PublicShareScreen({
   message: string;
   busy: boolean;
   claimBusy: boolean;
-  onToken: (value: string) => void;
   onPassword: (value: string) => void;
   onOpen: () => void;
   onClaim: () => void;
@@ -11154,67 +11383,136 @@ function PublicShareScreen({
   }, [shareToken]);
   return (
     <main className="auth-screen public-share-screen">
-      <section className="auth-panel">
-        <div className="brand-mark">
-          <div className="brand-icon">
-            <Link2 size={22} aria-hidden="true" />
-          </div>
-          <div>
-            <strong>PasteBox</strong>
-            <span>{t("sharedPaste")}</span>
-          </div>
+      <section className="auth-panel public-share-panel">
+        <div className="public-share-header">
+          <a className="brand-mark" href="/">
+            <div className="brand-icon">
+              <Link2 size={20} aria-hidden="true" />
+            </div>
+            <div>
+              <strong>PasteBox</strong>
+              <span>{t("sharedPaste")}</span>
+            </div>
+          </a>
+          <a className="ghost-button public-share-home" href="/">
+            {t("backToPickup")}
+          </a>
         </div>
-        <img
-          alt=""
-          aria-hidden="true"
-          className="clay-scene share-clay-scene"
-          src={clayHeroAsset}
-        />
-        <div className="share-access-row">
-          <input
-            value={token}
-            onChange={(event) => onToken(event.target.value)}
-            placeholder={t("shareToken")}
-          />
-          <input
-            value={password}
-            onChange={(event) => onPassword(event.target.value)}
-            placeholder={t("password")}
-            type="password"
-          />
-          <button type="button" onClick={onOpen} disabled={busy || !token}>
-            {t("open")}
-          </button>
-        </div>
+
+        {!access && gate === "loading" ? (
+          <section className="share-gate-card" role="status">
+            <div className="share-gate-icon">
+              <Clock3 size={22} aria-hidden="true" />
+            </div>
+            <h1>{t("shareLoading")}</h1>
+          </section>
+        ) : null}
+
+        {!access && gate === "password" ? (
+          <form
+            className="share-gate-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && password.trim()) onOpen();
+            }}
+          >
+            <div className="share-gate-icon">
+              <LockKeyhole size={22} aria-hidden="true" />
+            </div>
+            <h1>{t("sharePasswordTitle")}</h1>
+            <p className="share-gate-subtitle">{t("sharePasswordSubtitle")}</p>
+            <div className="share-password-row">
+              <input
+                aria-label={t("password")}
+                autoComplete="current-password"
+                autoFocus
+                onChange={(event) => onPassword(event.target.value)}
+                placeholder={t("password")}
+                type="password"
+                value={password}
+              />
+              <button type="submit" disabled={busy || !password.trim()}>
+                {t("shareUnlock")}
+              </button>
+            </div>
+            {message ? (
+              <p className="status-line status-line--error" role="alert">
+                {message}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
+
+        {!access && gate === "login" ? (
+          <section className="share-gate-card">
+            <div className="share-gate-icon">
+              <KeyRound size={22} aria-hidden="true" />
+            </div>
+            <h1>{t("shareLoginTitle")}</h1>
+            <p className="share-gate-subtitle">{t("shareLoginSubtitle")}</p>
+            <div className="button-row">
+              <a className="landing-primary-button" href="/login">
+                {t("login")}
+              </a>
+              <button type="button" onClick={onOpen} disabled={busy}>
+                {t("open")}
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {!access && gate === "error" ? (
+          <section className="share-gate-card">
+            <div className="share-gate-icon share-gate-icon--danger">
+              <Ban size={22} aria-hidden="true" />
+            </div>
+            <h1>{t("shareUnavailableTitle")}</h1>
+            {message ? (
+              <p className="status-line" role="alert">
+                {message}
+              </p>
+            ) : null}
+            <div className="button-row">
+              <a className="landing-primary-button" href="/">
+                {t("backToPickup")}
+              </a>
+            </div>
+          </section>
+        ) : null}
+
         {access ? (
           <section className="shared-document">
             <div className="section-heading">
               <div>
                 <h1>{access.paste.title || t("sharedPaste")}</h1>
-                <span>
-                  {access.share.visitCount}/{access.share.maxVisits || "∞"}{" "}
-                  {t("visits")} · {formatDuration(access.paste.secondsToLive)}
-                </span>
-                {live ? (
-                  <span className="share-live-state">
-                    {transferStateLabel(live.state, transferLabels)}
+                <div className="share-meta-row">
+                  <span>
+                    {access.share.visitCount}/{access.share.maxVisits || "∞"}{" "}
+                    {t("visits")}
                   </span>
-                ) : null}
-                <ConnectionBadge
-                  connection={liveConnection}
-                  labels={transferLabels}
-                />
+                  <span>{formatDuration(access.paste.secondsToLive)}</span>
+                  {live ? (
+                    <span className="share-live-state">
+                      {transferStateLabel(live.state, transferLabels)}
+                    </span>
+                  ) : null}
+                  <ConnectionBadge
+                    connection={liveConnection}
+                    labels={transferLabels}
+                  />
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  void navigator.clipboard?.writeText(access.paste.text)
-                }
-                disabled={!access.paste.text}
-              >
-                <ClipboardCopy size={16} aria-hidden="true" />
-                {t("copy")}
-              </button>
+              {access.paste.text ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(access.paste.text)
+                  }
+                >
+                  <ClipboardCopy size={16} aria-hidden="true" />
+                  {t("copy")}
+                </button>
+              ) : null}
             </div>
             {access.transfer && !endedState ? (
               <TransferClaimPanel
@@ -11305,9 +11603,9 @@ function PublicShareScreen({
                 })
               )}
             </div>
+            {message ? <p className="status-line">{message}</p> : null}
           </section>
         ) : null}
-        {message ? <p className="status-line">{message}</p> : null}
         <PublicFooter locale={locale} />
       </section>
     </main>
@@ -11410,12 +11708,6 @@ function PublicPageScreen({
             {t("support")}
           </a>
         </div>
-        <img
-          alt=""
-          aria-hidden="true"
-          className="clay-scene public-clay-scene"
-          src={clayFooterAsset}
-        />
       </header>
 
       <section className="public-layout">
@@ -11570,12 +11862,6 @@ function PublicFooter({
   const groups = footerGroupsFor(locale);
   return (
     <footer className={compact ? "public-footer compact" : "public-footer"}>
-      <img
-        alt=""
-        aria-hidden="true"
-        className="clay-footer-art"
-        src={clayFooterAsset}
-      />
       <UsageBoundaryNotice locale={locale} />
       <nav aria-label={t("legalNavigation")}>
         {groups.map((group) => (

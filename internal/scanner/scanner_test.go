@@ -123,6 +123,20 @@ func TestParseClamAVResponse(t *testing.T) {
 			wantRisk:   "eicar_test_signature",
 		},
 		{
+			name:       "found nul terminated",
+			response:   "stream: Win.Test.EICAR_HDB-1 FOUND\x00",
+			wantStatus: VerdictMalicious,
+			wantRisk:   "win_test_eicar_hdb_1",
+		},
+		{
+			name:        "ok nul terminated",
+			response:    "stream: OK\x00",
+			fileName:    "report.pdf",
+			contentType: "application/pdf",
+			wantStatus:  VerdictClean,
+			wantRisk:    "",
+		},
+		{
 			name:        "ok with heuristic risk",
 			response:    "stream: OK\n",
 			fileName:    "doc.svg",
@@ -283,4 +297,34 @@ func TestDynamicScannerReloadAndCancellation(t *testing.T) {
 		t.Fatal("cancel did not interrupt scanner")
 	}
 	<-serverDone
+}
+
+func TestPingClamAV(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		cmd := make([]byte, len("zPING\x00"))
+		if _, err := io.ReadFull(conn, cmd); err != nil {
+			return
+		}
+		if string(cmd) == "zPING\x00" {
+			_, _ = io.WriteString(conn, "PONG\x00")
+		}
+	}()
+
+	if err := PingClamAV(context.Background(), listener.Addr().String(), time.Second); err != nil {
+		t.Fatalf("expected PingClamAV success, got %v", err)
+	}
+	if err := PingClamAV(context.Background(), "", time.Second); err == nil {
+		t.Fatal("expected empty address error")
+	}
 }

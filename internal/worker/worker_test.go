@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -511,4 +512,33 @@ func (s *fakeMailSender) Send(_ context.Context, to string, subject string, body
 	}
 	s.sent = append(s.sent, sentMail{to: to, subject: subject, body: body})
 	return nil
+}
+
+func TestRunnerLogsScanFailureDetailsAtInfoLevel(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	jobs := &fakeJobStore{runnable: []postgres.JobRecord{{
+		ID:        "job_scan_fail",
+		Kind:      "scan",
+		TargetID:  "att_scan_fail",
+		Status:    "pending",
+		RunAfter:  now.Add(-time.Minute),
+		CreatedAt: now.Add(-time.Minute),
+		UpdatedAt: now.Add(-time.Minute),
+	}}}
+	service := &fakeCleanupService{scanErr: errors.New("connect clamav: connection refused")}
+
+	runner := NewRunner(jobs, service, Config{
+		Now:     func() time.Time { return now },
+		Logger:  logger,
+		Scanner: fakeScanner{},
+	})
+	if _, err := runner.RunOnce(context.Background()); err != nil {
+		t.Fatalf("run once: %v", err)
+	}
+	logged := logBuf.String()
+	if !strings.Contains(logged, "worker job retry scheduled") || !strings.Contains(logged, "connect clamav: connection refused") || !strings.Contains(logged, "att_scan_fail") {
+		t.Fatalf("expected scan failure warning log with error details, got %q", logged)
+	}
 }

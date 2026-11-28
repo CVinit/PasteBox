@@ -91,6 +91,7 @@ type RuntimeRateLimitConfig struct {
 
 type ProviderStatus struct {
 	Mailer    ProviderConfigStatus `json:"mailer"`
+	Scanner   ProviderConfigStatus `json:"scanner"`
 	Google    ProviderConfigStatus `json:"google"`
 	GitHub    ProviderConfigStatus `json:"github"`
 	Turnstile ProviderConfigStatus `json:"turnstile"`
@@ -255,10 +256,33 @@ type RuntimeResourceSnapshot struct {
 	ObjectStorageObjectCount int       `json:"objectStorageObjectCount"`
 }
 
+type WorkerHeartbeat struct {
+	WorkerID   string    `json:"workerId"`
+	LastSeenAt time.Time `json:"lastSeenAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
+type WorkerHeartbeatStore interface {
+	LastWorkerHeartbeat(ctx context.Context) (WorkerHeartbeat, error)
+}
+
+type WorkerStatus struct {
+	Status        string     `json:"status"`
+	Online        bool       `json:"online"`
+	WorkerID      string     `json:"workerId,omitempty"`
+	LastSeenAt    *time.Time `json:"lastSeenAt,omitempty"`
+	AgeSeconds    int64      `json:"ageSeconds"`
+	MaxAgeSeconds int        `json:"maxAgeSeconds"`
+	Message       string     `json:"message,omitempty"`
+}
+
+type ScannerHealthCheck func(ctx context.Context, cfg config.ScannerConfig) error
+
 type RuntimePanel struct {
 	Config      RuntimeConfig           `json:"config"`
 	Resources   RuntimeResourceSnapshot `json:"resources"`
 	Operational OperationalMetrics      `json:"operational"`
+	Worker      WorkerStatus            `json:"worker"`
 	Alerts      []AlertEvent            `json:"alerts"`
 }
 
@@ -505,6 +529,21 @@ func defaultRuntimeConfig(cfg config.Config) RuntimeConfig {
 }
 
 func providerStatusFromConfig(cfg config.Config, tests map[string]string) ProviderStatus {
+	scannerProvider := strings.ToLower(strings.TrimSpace(cfg.Scanner.Provider))
+	if scannerProvider == "" {
+		scannerProvider = "heuristic"
+	}
+	scannerStatus := ProviderConfigStatus{
+		Provider:      scannerProvider,
+		SecretManaged: false,
+		RequiredEnv:   []string{"scanner.provider"},
+		NonSensitive:  map[string]string{"provider": scannerProvider},
+	}
+	if scannerProvider == "clamav" {
+		scannerStatus.RequiredEnv = []string{"scanner.provider", "scanner.clamav_addr"}
+		scannerStatus.NonSensitive["addr"] = strings.TrimSpace(cfg.Scanner.ClamAV.Addr)
+		scannerStatus.NonSensitive["timeoutSeconds"] = strconv.Itoa(cfg.Scanner.ClamAV.Timeout)
+	}
 	status := ProviderStatus{
 		Mailer: ProviderConfigStatus{
 			Provider:      cfg.MailerProvider,
@@ -512,6 +551,7 @@ func providerStatusFromConfig(cfg config.Config, tests map[string]string) Provid
 			RequiredEnv:   []string{"mailer.provider", "smtp.host", "smtp.from_email", "smtp.password"},
 			NonSensitive:  map[string]string{"fromEmail": cfg.SMTP.FromEmail, "host": cfg.SMTP.Host, "tlsMode": cfg.SMTP.TLSMode},
 		},
+		Scanner: scannerStatus,
 		Google: ProviderConfigStatus{
 			Provider:      "google",
 			SecretManaged: true,
@@ -561,6 +601,10 @@ func providerStatusFromConfig(cfg config.Config, tests map[string]string) Provid
 		"smtp.from_email": cfg.SMTP.FromEmail,
 		"smtp.password":   cfg.SMTP.Password,
 	})
+	fillProviderConfigured(&status.Scanner, map[string]string{
+		"scanner.provider":    scannerProvider,
+		"scanner.clamav_addr": cfg.Scanner.ClamAV.Addr,
+	})
 	fillProviderConfigured(&status.Google, map[string]string{
 		"google.client_id":     cfg.GoogleOAuth.ClientID,
 		"google.client_secret": cfg.GoogleOAuth.ClientSecret,
@@ -606,6 +650,7 @@ func providerStatusFromConfig(cfg config.Config, tests map[string]string) Provid
 		"epusdt.address":               cfg.Epusdt.Address,
 	})
 	applyProviderTestStatus(&status.Mailer, tests["mailer"])
+	applyProviderTestStatus(&status.Scanner, tests["scanner"])
 	applyProviderTestStatus(&status.Google, tests["google"])
 	applyProviderTestStatus(&status.GitHub, tests["github"])
 	applyProviderTestStatus(&status.Turnstile, tests["turnstile"])
@@ -667,6 +712,7 @@ func runtimeLogLevelFromConfig(cfg config.Config) string {
 
 func cloneProviderStatus(status ProviderStatus) ProviderStatus {
 	status.Mailer = cloneProviderConfigStatus(status.Mailer)
+	status.Scanner = cloneProviderConfigStatus(status.Scanner)
 	status.Google = cloneProviderConfigStatus(status.Google)
 	status.GitHub = cloneProviderConfigStatus(status.GitHub)
 	status.Turnstile = cloneProviderConfigStatus(status.Turnstile)
@@ -791,8 +837,11 @@ func (s *Service) RefreshRuntimeConfig(ctx context.Context) (RuntimeConfig, erro
 	if !loaded.UpdatedAt.IsZero() && loaded.UpdatedAt.Before(s.runtimeConfig.UpdatedAt) {
 		return cloneRuntimeConfig(s.runtimeConfig), nil
 	}
+	if !loaded.UpdatedAt.IsZero() && loaded.UpdatedAt.Equal(s.runtimeConfig.UpdatedAt) && secrets == s.managedSecrets {
+		return cloneRuntimeConfig(s.runtimeConfig), nil
+	}
 	prepared, effective := s.prepareRuntimeConfigLocked(loaded, secrets)
-	if err := validateManagedConfigActivation(prepared.Managed, secrets, s.rootConfig.AppEnv); err != nil {
+	if err := validateManagedConfigApplicable(prepared.Managed); err != nil {
 		return RuntimeConfig{}, err
 	}
 	if hook := s.runtimeConfigChange; hook != nil {
@@ -803,6 +852,12 @@ func (s *Service) RefreshRuntimeConfig(ctx context.Context) (RuntimeConfig, erro
 	}
 	s.applyPreparedRuntimeConfigLocked(prepared, secrets, effective)
 	return cloneRuntimeConfig(s.runtimeConfig), nil
+}
+
+func (s *Service) SetScannerHealthCheck(check ScannerHealthCheck) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.scannerHealthCheck = check
 }
 
 func (s *Service) SetRuntimeConfigChangeHook(hook RuntimeConfigChangeHook) error {
@@ -857,6 +912,7 @@ func cloneEffectiveConfig(cfg config.Config) config.Config {
 func providerTestStatuses(status ProviderStatus) map[string]string {
 	return map[string]string{
 		"mailer":    status.Mailer.LastTestStatus,
+		"scanner":   status.Scanner.LastTestStatus,
 		"google":    status.Google.LastTestStatus,
 		"github":    status.GitHub.LastTestStatus,
 		"turnstile": status.Turnstile.LastTestStatus,
@@ -1055,7 +1111,7 @@ func (s *Service) AdminUpdateManagedConfigWithContext(ctx context.Context, actor
 		}
 		update.Config = merged
 	}
-	managed, err := normalizeManagedConfig(update.Config, s.rootConfig.AppEnv)
+	managed, err := normalizeManagedConfigForFields(update.Config, s.rootConfig.AppEnv, update.Fields)
 	if err != nil {
 		return ManagedConfigView{}, err
 	}
@@ -1063,7 +1119,7 @@ func (s *Service) AdminUpdateManagedConfigWithContext(ctx context.Context, actor
 		return ManagedConfigView{}, err
 	}
 	secrets := applyManagedSecretPatch(s.managedSecrets, update.Secrets)
-	if err := validateManagedConfigActivation(managed, secrets, s.rootConfig.AppEnv); err != nil {
+	if err := validateManagedConfigActivationForFields(managed, secrets, s.rootConfig.AppEnv, update.Fields); err != nil {
 		return ManagedConfigView{}, err
 	}
 	next := cloneRuntimeConfig(s.runtimeConfig)
@@ -1151,7 +1207,7 @@ func (s *Service) nextRuntimeConfigUpdatedAtLocked() time.Time {
 	return next
 }
 
-func validateManagedConfigActivation(managed config.ManagedConfig, secrets config.ManagedSecrets, appEnv string) error {
+func validateManagedConfigApplicable(managed config.ManagedConfig) error {
 	scannerProvider := strings.ToLower(strings.TrimSpace(managed.Scanner.Provider))
 	if scannerProvider == "clamav" && strings.TrimSpace(managed.Scanner.ClamAV.Addr) == "" {
 		return E(http.StatusBadRequest, "invalid_scanner_config", "ClamAV address is required when scanner provider is clamav")
@@ -1161,28 +1217,59 @@ func validateManagedConfigActivation(managed config.ManagedConfig, secrets confi
 	if mailerProvider == "smtp" && strings.TrimSpace(managed.SMTP.Host) == "" {
 		return E(http.StatusBadRequest, "invalid_mailer_config", "SMTP host is required when mailer provider is smtp")
 	}
+	return nil
+}
+
+func validateManagedConfigActivation(managed config.ManagedConfig, secrets config.ManagedSecrets, appEnv string) error {
+	return validateManagedConfigActivationForFields(managed, secrets, appEnv, nil)
+}
+
+func validateManagedConfigActivationForFields(managed config.ManagedConfig, secrets config.ManagedSecrets, appEnv string, fields []string) error {
+	if err := validateManagedConfigApplicable(managed); err != nil {
+		return err
+	}
 
 	if appEnv != "production" {
 		return nil
 	}
-	if mailerProvider != "smtp" {
-		return E(http.StatusBadRequest, "invalid_mailer_config", "production mailer provider must be smtp")
+	scoped := len(fields) > 0
+	checkMailer := !scoped || containsAnyString(fields, "mailerProvider", "smtp")
+	checkScanner := !scoped || containsAnyString(fields, "scanner")
+	checkS3 := !scoped || containsAnyString(fields, "s3")
+
+	mailerProvider := strings.ToLower(strings.TrimSpace(managed.MailerProvider))
+	scannerProvider := strings.ToLower(strings.TrimSpace(managed.Scanner.Provider))
+	if checkMailer {
+		if mailerProvider != "smtp" {
+			return E(http.StatusBadRequest, "invalid_mailer_config", "production mailer provider must be smtp")
+		}
+		if strings.EqualFold(strings.TrimSpace(managed.SMTP.TLSMode), "none") {
+			return E(http.StatusBadRequest, "invalid_mailer_config", "production SMTP must use TLS or STARTTLS")
+		}
+		if strings.TrimSpace(secrets.SMTPPassword) == "" {
+			return E(http.StatusBadRequest, "invalid_mailer_config", "production SMTP password is required")
+		}
 	}
-	if scannerProvider != "clamav" {
+	if checkScanner && scannerProvider != "clamav" {
 		return E(http.StatusBadRequest, "invalid_scanner_config", "production scanner provider must be clamav")
 	}
-	if strings.EqualFold(strings.TrimSpace(managed.SMTP.TLSMode), "none") {
-		return E(http.StatusBadRequest, "invalid_mailer_config", "production SMTP must use TLS or STARTTLS")
-	}
-	if strings.TrimSpace(secrets.SMTPPassword) == "" {
-		return E(http.StatusBadRequest, "invalid_mailer_config", "production SMTP password is required")
-	}
-	if strings.TrimSpace(managed.S3.Endpoint) != "" {
+	if checkS3 && strings.TrimSpace(managed.S3.Endpoint) != "" {
 		if err := validateManagedProductionEndpoint(managed.S3.Endpoint); err != nil {
 			return E(http.StatusBadRequest, "invalid_s3_config", err.Error())
 		}
 	}
 	return nil
+}
+
+func containsAnyString(values []string, targets ...string) bool {
+	for _, value := range values {
+		for _, target := range targets {
+			if value == target {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func validateManagedProductionEndpoint(raw string) error {
@@ -1203,6 +1290,19 @@ func validateManagedProductionEndpoint(raw string) error {
 }
 
 func normalizeManagedConfig(managed config.ManagedConfig, appEnv string) (config.ManagedConfig, error) {
+	return normalizeManagedConfigForFields(managed, appEnv, nil)
+}
+
+func normalizeManagedConfigForFields(managed config.ManagedConfig, appEnv string, fields []string) (config.ManagedConfig, error) {
+	scoped := len(fields) > 0
+	isProd := appEnv == "production"
+	requireSiteHTTPS := isProd && (!scoped || containsAnyString(fields, "site"))
+	requireS3HTTPS := isProd && (!scoped || containsAnyString(fields, "s3"))
+	requireGoogleHTTPS := isProd && (!scoped || containsAnyString(fields, "googleOAuth"))
+	requireGitHubHTTPS := isProd && (!scoped || containsAnyString(fields, "githubOAuth"))
+	requireTurnstileHTTPS := isProd && (!scoped || containsAnyString(fields, "turnstile"))
+	requireTelegramHTTPS := isProd && (!scoped || containsAnyString(fields, "telegram"))
+
 	managed.Version = config.ManagedConfigVersion
 	managed.Site.AppName = strings.TrimSpace(managed.Site.AppName)
 	managed.Site.PublicURL = strings.TrimRight(strings.TrimSpace(managed.Site.PublicURL), "/")
@@ -1211,7 +1311,7 @@ func normalizeManagedConfig(managed config.ManagedConfig, appEnv string) (config
 	if managed.Site.AppName == "" {
 		return config.ManagedConfig{}, E(http.StatusBadRequest, "invalid_site_config", "application name is required")
 	}
-	if err := validateManagedHTTPURL(managed.Site.PublicURL, appEnv == "production"); err != nil {
+	if err := validateManagedHTTPURL(managed.Site.PublicURL, requireSiteHTTPS); err != nil {
 		return config.ManagedConfig{}, E(http.StatusBadRequest, "invalid_public_url", err.Error())
 	}
 	for _, address := range []string{managed.Site.SupportEmail, managed.Site.AbuseEmail} {
@@ -1230,7 +1330,7 @@ func normalizeManagedConfig(managed config.ManagedConfig, appEnv string) (config
 	managed.S3.Bucket = strings.TrimSpace(managed.S3.Bucket)
 	managed.S3.Region = strings.TrimSpace(managed.S3.Region)
 	if managed.S3.Endpoint != "" {
-		if err := validateManagedHTTPURL(managed.S3.Endpoint, appEnv == "production"); err != nil {
+		if err := validateManagedHTTPURL(managed.S3.Endpoint, requireS3HTTPS); err != nil {
 			return config.ManagedConfig{}, E(http.StatusBadRequest, "invalid_s3_config", err.Error())
 		}
 	}
@@ -1263,23 +1363,31 @@ func normalizeManagedConfig(managed config.ManagedConfig, appEnv string) (config
 	managed.GitHubOAuth.RedirectURL = strings.TrimSpace(managed.GitHubOAuth.RedirectURL)
 	managed.Turnstile.VerifyURL = strings.TrimRight(strings.TrimSpace(managed.Turnstile.VerifyURL), "/")
 	managed.Telegram.APIBaseURL = strings.TrimRight(strings.TrimSpace(managed.Telegram.APIBaseURL), "/")
-	if appEnv == "production" {
+	if isProd {
 		if managed.Turnstile.VerifyURL == "" {
 			managed.Turnstile.VerifyURL = config.DefaultTurnstileVerifyURL
 		}
-		if managed.Turnstile.VerifyURL != config.DefaultTurnstileVerifyURL {
+		if requireTurnstileHTTPS && managed.Turnstile.VerifyURL != config.DefaultTurnstileVerifyURL {
 			return config.ManagedConfig{}, E(http.StatusBadRequest, "invalid_provider_url", "production Turnstile verification URL must use the official Cloudflare endpoint")
 		}
 		if managed.Telegram.APIBaseURL == "" {
 			managed.Telegram.APIBaseURL = config.DefaultTelegramAPIBaseURL
 		}
-		if managed.Telegram.APIBaseURL != config.DefaultTelegramAPIBaseURL {
+		if requireTelegramHTTPS && managed.Telegram.APIBaseURL != config.DefaultTelegramAPIBaseURL {
 			return config.ManagedConfig{}, E(http.StatusBadRequest, "invalid_provider_url", "production Telegram API URL must use the official endpoint")
 		}
 	}
-	for _, candidate := range []string{managed.GoogleOAuth.RedirectURL, managed.GitHubOAuth.RedirectURL, managed.Turnstile.VerifyURL, managed.Telegram.APIBaseURL} {
-		if strings.TrimSpace(candidate) != "" {
-			if err := validateManagedHTTPURL(candidate, appEnv == "production"); err != nil {
+	for _, candidate := range []struct {
+		raw          string
+		requireHTTPS bool
+	}{
+		{raw: managed.GoogleOAuth.RedirectURL, requireHTTPS: requireGoogleHTTPS},
+		{raw: managed.GitHubOAuth.RedirectURL, requireHTTPS: requireGitHubHTTPS},
+		{raw: managed.Turnstile.VerifyURL, requireHTTPS: requireTurnstileHTTPS},
+		{raw: managed.Telegram.APIBaseURL, requireHTTPS: requireTelegramHTTPS},
+	} {
+		if strings.TrimSpace(candidate.raw) != "" {
+			if err := validateManagedHTTPURL(candidate.raw, candidate.requireHTTPS); err != nil {
 				return config.ManagedConfig{}, E(http.StatusBadRequest, "invalid_provider_url", err.Error())
 			}
 		}
@@ -1675,12 +1783,35 @@ func (s *Service) AdminProviderTestWithContext(ctx context.Context, actorID stri
 		return RuntimeConfig{}, err
 	}
 	provider = normalizeProvider(provider)
+	if provider == "clamav" {
+		provider = "scanner"
+	}
 	next := cloneRuntimeConfig(s.runtimeConfig)
 	status := "ok"
 	switch provider {
 	case "mailer":
 		if strings.TrimSpace(s.cfg.MailerProvider) == "smtp" && (strings.TrimSpace(s.cfg.SMTP.Host) == "" || strings.TrimSpace(s.cfg.SMTP.FromEmail) == "") {
 			status = "missing_smtp_config"
+		}
+	case "scanner":
+		scannerCfg := s.cfg.Scanner
+		if strings.EqualFold(strings.TrimSpace(scannerCfg.Provider), "clamav") {
+			if strings.TrimSpace(scannerCfg.ClamAV.Addr) == "" {
+				status = "missing_clamav_config"
+			} else {
+				check := s.scannerHealthCheck
+				if check == nil {
+					check = defaultScannerHealthCheck
+				}
+				s.mu.Unlock()
+				checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				err := check(checkCtx, scannerCfg)
+				cancel()
+				s.mu.Lock()
+				if err != nil {
+					status = "clamav_unreachable"
+				}
+			}
 		}
 	case "google":
 		if strings.TrimSpace(s.cfg.GoogleOAuth.ClientID) == "" || strings.TrimSpace(s.cfg.GoogleOAuth.ClientSecret) == "" {
@@ -1709,6 +1840,15 @@ func (s *Service) AdminProviderTestWithContext(ctx context.Context, actorID stri
 	case "s3":
 		if strings.TrimSpace(s.cfg.S3.Endpoint) == "" || strings.TrimSpace(s.cfg.S3.Bucket) == "" || strings.TrimSpace(s.cfg.S3.AccessKey) == "" || strings.TrimSpace(s.cfg.S3.SecretKey) == "" {
 			status = "missing_s3_config"
+		} else if healthStore, ok := s.objectStore.(interface{ Health(context.Context) error }); ok {
+			s.mu.Unlock()
+			checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := healthStore.Health(checkCtx)
+			cancel()
+			s.mu.Lock()
+			if err != nil {
+				status = "s3_unreachable"
+			}
 		}
 	case "stripe":
 		if !s.cfg.StripeEnabled || strings.TrimSpace(s.cfg.Stripe.WebhookSecret) == "" || strings.TrimSpace(s.cfg.Stripe.CheckoutURLTemplate) == "" {
@@ -1721,7 +1861,9 @@ func (s *Service) AdminProviderTestWithContext(ctx context.Context, actorID stri
 	default:
 		return RuntimeConfig{}, E(http.StatusBadRequest, "invalid_provider", "provider is not supported")
 	}
-	next.ProviderStatus = providerStatusFromConfig(s.cfg, map[string]string{provider: status})
+	tests := providerTestStatuses(next.ProviderStatus)
+	tests[provider] = status
+	next.ProviderStatus = providerStatusFromConfig(s.cfg, tests)
 	next.UpdatedAt = s.nextRuntimeConfigUpdatedAtLocked()
 	audit := AuditLog{
 		ID: s.newID("aud"), ActorID: actorID, Action: "admin.provider_test", Target: provider,
@@ -1731,6 +1873,35 @@ func (s *Service) AdminProviderTestWithContext(ctx context.Context, actorID stri
 		return RuntimeConfig{}, err
 	}
 	return cloneRuntimeConfig(s.runtimeConfig), nil
+}
+
+func defaultScannerHealthCheck(ctx context.Context, cfg config.ScannerConfig) error {
+	addr := strings.TrimSpace(cfg.ClamAV.Addr)
+	if addr == "" {
+		return errors.New("clamav address is required")
+	}
+	timeout := time.Duration(cfg.ClamAV.Timeout) * time.Second
+	if timeout <= 0 || timeout > 5*time.Second {
+		timeout = 5 * time.Second
+	}
+	dialer := net.Dialer{Timeout: timeout}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	if _, err := io.WriteString(conn, "zPING\x00"); err != nil {
+		return err
+	}
+	reply, err := io.ReadAll(io.LimitReader(conn, 128))
+	if err != nil {
+		return err
+	}
+	if strings.Trim(string(reply), " \t\r\n\x00") != "PONG" {
+		return fmt.Errorf("unexpected clamav ping response %q", strings.Trim(string(reply), " \t\r\n\x00"))
+	}
+	return nil
 }
 
 func (s *Service) AdminRuntimePanelWithContext(ctx context.Context, actorID string) (RuntimePanel, error) {
@@ -1743,10 +1914,56 @@ func (s *Service) AdminRuntimePanelWithContext(ctx context.Context, actorID stri
 	if err != nil {
 		return RuntimePanel{}, err
 	}
+	workerStatus := s.workerStatusLocked(ctx)
 	resources := s.resourceSnapshot()
 	resources.ObjectStorageBytes, resources.ObjectStorageObjectCount = s.objectStorageUsageLocked()
 	alerts := s.alertEventsNewestLocked(20)
-	return RuntimePanel{Config: cloneRuntimeConfig(s.runtimeConfig), Resources: resources, Operational: ops, Alerts: alerts}, nil
+	return RuntimePanel{Config: cloneRuntimeConfig(s.runtimeConfig), Resources: resources, Operational: ops, Worker: workerStatus, Alerts: alerts}, nil
+}
+
+func (s *Service) workerStatusLocked(ctx context.Context) WorkerStatus {
+	maxAge := s.cfg.WorkerHeartbeatMaxAgeSeconds
+	if maxAge <= 0 {
+		maxAge = 120
+	}
+	store := s.workerHeartbeats
+	if store == nil {
+		return WorkerStatus{Status: "unknown", MaxAgeSeconds: maxAge}
+	}
+	s.mu.Unlock()
+	heartbeat, err := store.LastWorkerHeartbeat(ctx)
+	s.mu.Lock()
+	if err != nil {
+		if isStoreNotFound(err) {
+			return WorkerStatus{Status: "missing", Online: false, MaxAgeSeconds: maxAge, Message: "worker heartbeat is missing"}
+		}
+		return WorkerStatus{Status: "unknown", Online: false, MaxAgeSeconds: maxAge, Message: err.Error()}
+	}
+	lastSeen := heartbeat.LastSeenAt.UTC()
+	age := s.now().UTC().Sub(lastSeen)
+	if age < 0 {
+		age = 0
+	}
+	ageSeconds := int64(age.Seconds())
+	if age > time.Duration(maxAge)*time.Second {
+		return WorkerStatus{
+			Status:        "stale",
+			Online:        false,
+			WorkerID:      heartbeat.WorkerID,
+			LastSeenAt:    &lastSeen,
+			AgeSeconds:    ageSeconds,
+			MaxAgeSeconds: maxAge,
+			Message:       fmt.Sprintf("worker heartbeat stale (%ds ago)", ageSeconds),
+		}
+	}
+	return WorkerStatus{
+		Status:        "ok",
+		Online:        true,
+		WorkerID:      heartbeat.WorkerID,
+		LastSeenAt:    &lastSeen,
+		AgeSeconds:    ageSeconds,
+		MaxAgeSeconds: maxAge,
+	}
 }
 
 func (s *Service) objectStorageUsageLocked() (int64, int) {

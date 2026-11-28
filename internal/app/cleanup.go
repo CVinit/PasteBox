@@ -42,6 +42,9 @@ func (s *Service) RunAttachmentScanWithContext(ctx context.Context, scanner Scan
 
 	object, err := s.objectStream(ctx, &snapshot)
 	if err != nil {
+		if markErr := s.markAttachmentScanFailure(ctx, attachmentID, objectKey, "object_storage_unavailable"); markErr != nil {
+			return errors.Join(err, markErr)
+		}
 		return err
 	}
 	defer object.Body.Close()
@@ -53,10 +56,17 @@ func (s *Service) RunAttachmentScanWithContext(ctx context.Context, scanner Scan
 		const legacyScanMemoryLimit = 64 << 20
 		content, readErr := io.ReadAll(io.LimitReader(object.Body, legacyScanMemoryLimit+1))
 		if readErr != nil {
+			if markErr := s.markAttachmentScanFailure(ctx, attachmentID, objectKey, "scan_read_failed"); markErr != nil {
+				return errors.Join(readErr, markErr)
+			}
 			return readErr
 		}
 		if len(content) > legacyScanMemoryLimit {
-			return fmt.Errorf("legacy scanner cannot buffer attachments larger than %d bytes", legacyScanMemoryLimit)
+			limitErr := fmt.Errorf("legacy scanner cannot buffer attachments larger than %d bytes", legacyScanMemoryLimit)
+			if markErr := s.markAttachmentScanFailure(ctx, attachmentID, objectKey, "scan_size_limit_exceeded"); markErr != nil {
+				return errors.Join(limitErr, markErr)
+			}
+			return limitErr
 		}
 		result, scanErr = scanner.Scan(ctx, fileName, contentType, content)
 	}
@@ -118,6 +128,19 @@ func (s *Service) applyAttachmentScanResultLocked(ctx context.Context, attachmen
 		}
 	}
 	return nil
+}
+
+func (s *Service) markAttachmentScanFailure(ctx context.Context, attachmentID string, objectKey string, risk string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attachment, err := s.attachmentByIDLocked(ctx, attachmentID)
+	if err != nil {
+		return err
+	}
+	if attachment.Status != "active" || attachment.ScanStatus == "malicious" || attachment.ObjectKey != objectKey {
+		return nil
+	}
+	return s.applyAttachmentScanResultLocked(ctx, attachment, ScanResult{Status: "scan_failed", Risk: risk})
 }
 
 func (s *Service) RunCleanup(actorID string) (map[string]int, error) {

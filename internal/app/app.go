@@ -18,24 +18,25 @@ type objectKeyLock struct {
 }
 
 type Service struct {
-	mu            sync.Mutex
-	configWriteMu sync.Mutex
-	objectLocksMu sync.Mutex
-	objectLocks   map[string]*objectKeyLock
-	rootConfig    config.Config
-	cfg           config.Config
-	now           func() time.Time
-	catalog       plans.Catalog
-	catalogStore  CatalogStore
-	auth          AuthStores
-	content       ContentStores
-	objectStore   ObjectStore
-	ops           OperationalStores
-	audit         AuditLogStore
-	runtime       RuntimeConfigStore
-	redemptions   RedemptionStore
-	transactions  BusinessTransactionStore
-	alerts        AlertEventStore
+	mu               sync.Mutex
+	configWriteMu    sync.Mutex
+	objectLocksMu    sync.Mutex
+	objectLocks      map[string]*objectKeyLock
+	rootConfig       config.Config
+	cfg              config.Config
+	now              func() time.Time
+	catalog          plans.Catalog
+	catalogStore     CatalogStore
+	auth             AuthStores
+	content          ContentStores
+	objectStore      ObjectStore
+	ops              OperationalStores
+	audit            AuditLogStore
+	runtime          RuntimeConfigStore
+	redemptions      RedemptionStore
+	transactions     BusinessTransactionStore
+	alerts           AlertEventStore
+	workerHeartbeats WorkerHeartbeatStore
 
 	usersByID               map[string]*User
 	userIDByEmail           map[string]string
@@ -83,6 +84,7 @@ type Service struct {
 	turnstileVerifierCustom bool
 	turnstileTokenHashes    map[string]time.Time
 	resourceSnapshot        func() RuntimeResourceSnapshot
+	scannerHealthCheck      ScannerHealthCheck
 	nextID                  int64
 }
 
@@ -129,6 +131,7 @@ func NewWithStorage(ctx context.Context, cfg config.Config, stores Stores) (*Ser
 		redemptions:           stores.Redemptions,
 		transactions:          stores.BusinessTransactions,
 		alerts:                stores.AlertEvents,
+		workerHeartbeats:      stores.WorkerHeartbeats,
 		usersByID:             map[string]*User{},
 		userIDByEmail:         map[string]string{},
 		sessionsByID:          map[string]*Session{},
@@ -213,6 +216,7 @@ type Stores struct {
 	Redemptions          RedemptionStore
 	BusinessTransactions BusinessTransactionStore
 	AlertEvents          AlertEventStore
+	WorkerHeartbeats     WorkerHeartbeatStore
 }
 
 type CatalogStore interface {

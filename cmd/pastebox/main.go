@@ -351,16 +351,40 @@ func newProductionService(ctx context.Context, cfg config.Config) (*app.Service,
 		Redemptions:          postgres.NewRedemptionStore(pool),
 		BusinessTransactions: postgres.NewBusinessTransactionStore(pool),
 		AlertEvents:          postgres.NewAlertEventStore(pool),
+		WorkerHeartbeats:     postgresWorkerHeartbeatAdapter{store: postgres.NewWorkerHeartbeatStore(pool)},
 	})
 	if err != nil {
 		pool.Close()
 		return nil, nil, nil, err
 	}
+	service.SetScannerHealthCheck(func(checkCtx context.Context, scannerCfg config.ScannerConfig) error {
+		timeout := time.Duration(scannerCfg.ClamAV.Timeout) * time.Second
+		if timeout <= 0 || timeout > 5*time.Second {
+			timeout = 5 * time.Second
+		}
+		return scanner.PingClamAV(checkCtx, scannerCfg.ClamAV.Addr, timeout)
+	})
 	if err := objects.Update(service.EffectiveConfig().S3); err != nil {
 		pool.Close()
 		return nil, nil, nil, fmt.Errorf("object store setup: %w", err)
 	}
 	return service, pool, objects, nil
+}
+
+type postgresWorkerHeartbeatAdapter struct {
+	store *postgres.WorkerHeartbeatStore
+}
+
+func (a postgresWorkerHeartbeatAdapter) LastWorkerHeartbeat(ctx context.Context) (app.WorkerHeartbeat, error) {
+	hb, err := a.store.LastWorkerHeartbeat(ctx)
+	if err != nil {
+		return app.WorkerHeartbeat{}, err
+	}
+	return app.WorkerHeartbeat{
+		WorkerID:   hb.WorkerID,
+		LastSeenAt: hb.LastSeenAt,
+		UpdatedAt:  hb.UpdatedAt,
+	}, nil
 }
 
 func runRuntimeAlertLoop(ctx context.Context, service *app.Service, logger *slog.Logger, interval time.Duration) {
@@ -1136,7 +1160,7 @@ func runWorker(args []string, stdout io.Writer, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	once := fs.Bool("once", false, "process one runnable job batch and exit")
 	batchSize := fs.Int("batch-size", 25, "maximum runnable jobs to process per batch")
-	pollInterval := fs.Duration("poll-interval", 30*time.Second, "delay between worker polls")
+	pollInterval := fs.Duration("poll-interval", 3*time.Second, "delay between worker polls")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -1173,6 +1197,15 @@ func runWorker(args []string, stdout io.Writer, stderr io.Writer) int {
 		}
 		if err := objects.Update(effective.S3); err != nil {
 			updateErrors = append(updateErrors, fmt.Errorf("update object storage config: %w", err))
+		}
+		if len(updateErrors) == 0 {
+			logger.Info(
+				"worker runtime config applied",
+				"scannerProvider", effective.Scanner.Provider,
+				"clamavAddr", effective.Scanner.ClamAV.Addr,
+				"mailerProvider", effective.MailerProvider,
+				"s3Configured", strings.TrimSpace(effective.S3.Endpoint) != "" && strings.TrimSpace(effective.S3.Bucket) != "",
+			)
 		}
 		return errors.Join(updateErrors...)
 	}); err != nil {

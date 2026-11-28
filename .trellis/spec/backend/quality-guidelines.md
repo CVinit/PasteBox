@@ -2010,3 +2010,116 @@ Changes to account SSE, transfer-item upload finalization, or pickup-code admiss
   transaction; the losing attachment remains active and still consumes quota.
 - Correct: atomically choose/create the item attachment and commit all metadata
   side effects, then release only the losing request's object reservation.
+
+## Scenario: ClamAV Scanning Pipeline, Scoped Managed-Config Saves, And Worker Diagnostics
+
+### 1. Scope / Trigger
+
+- Trigger: Any backend or admin API change touching `internal/scanner`,
+  `RunAttachmentScanWithContext`, `internal/worker`, `RefreshRuntimeConfig`,
+  scoped managed-config saves, `ProviderStatus`, `AdminProviderTestWithContext`,
+  or `RuntimePanel.Worker`.
+
+### 2. Signatures
+
+- Scanner: `scanner.PingClamAV(ctx, addr, timeout) error`,
+  `parseClamAVResponse(response string) (Result, error)` in
+  `internal/scanner/scanner.go`.
+- App scan pipeline: `RunAttachmentScanWithContext(ctx, sc, attachmentID)` and
+  `markAttachmentScanFailure(attachmentID, risk)` in `internal/app/cleanup.go`.
+- Managed config: `normalizeManagedConfigForFields(cfg, fields)`,
+  `validateManagedConfigActivationForFields(env, cfg, fields)`,
+  `validateManagedConfigApplicable(env, cfg)` in
+  `internal/app/runtime_control.go`.
+- Admin diagnostics: `ProviderStatus.Scanner`, `RuntimePanel.Worker`
+  (`WorkerStatus`), `Stores.WorkerHeartbeats`, `Stores.ScannerHealthCheck`, and
+  `AdminProviderTestWithContext(ctx, actorID, provider)` supporting `"scanner"`
+  / `"clamav"` and `"s3"` live health probes.
+- Worker: `worker.Config.PollInterval` (default `3s`) and `runWorker`
+  `--poll-interval` (default `3s`) in `internal/worker/worker.go` and
+  `cmd/pastebox/main.go`.
+
+### 3. Contracts
+
+- `clamd` `zINSTREAM` responses terminate with a NUL byte (`\x00`).
+  `parseClamAVResponse` must strip `\x00` and whitespace before parsing `OK` or
+  `<signature> FOUND`; write-side stream errors must attempt to read `clamd`'s
+  diagnostic message before returning.
+- If `objectStream` (or legacy object read / size validation) fails during
+  `RunAttachmentScanWithContext`, the attachment and parent paste must
+  transition to `scan_status = "scan_failed"` with a structured risk token
+  (`object_storage_unavailable`, `scan_read_failed`, `scan_size_limit_exceeded`)
+  and record a scan failure entry while still returning the error for worker
+  retry. A later clean scan automatically heals the status back to `clean`.
+- Worker job and mail retries/permanent failures must log structured `Warn` /
+  `Error` entries containing `jobId`, `kind`, `targetId`, `attempts`, and
+  `error` (never secrets or user content).
+- Production scoped saves (`Fields` non-empty) must normalize and validate only
+  the sections included in `Fields` so saving `scanner` or `s3` is never blocked
+  by untouched defaults in unrelated sections. Full saves (`Fields` empty)
+  retain full production validation.
+- `RefreshRuntimeConfig` must short-circuit when `loaded.UpdatedAt` and secrets
+  match the currently applied snapshot, and must allow partially-configured
+  production managed snapshots to apply updated Scanner/S3/Mailer providers
+  without failing on unrelated unconfigured providers.
+- Testing one provider via `AdminProviderTestWithContext` must preserve existing
+  `LastTestStatus` / `LastTestAt` values for all other providers.
+- `RuntimePanel.Worker` reports `ok`, `stale`, `missing`, or `unknown` from
+  `WorkerHeartbeats.LatestWorkerHeartbeat(ctx)` (`maxAgeSeconds = 90`).
+
+### 4. Validation & Error Matrix
+
+- `clamd` returns `"stream: OK\x00"` -> `Status: "clean"`.
+- `clamd` returns `"stream: Win.Test.EICAR_HDB-1 FOUND\x00"` ->
+  `Status: "malicious"`, `Signature: "Win.Test.EICAR_HDB-1"`.
+- `objectStream` fails during scan -> attachment & paste marked `scan_failed`
+  (`object_storage_unavailable`), error returned for worker backoff retry.
+- Scoped production save of `["scanner"]` while untouched OAuth/SMTP defaults
+  remain unconfigured -> succeeds and persists scanner config.
+- `AdminProviderTestWithContext(..., "scanner")` with unreachable clamd ->
+  persists failure status and returns `502 provider_test_failed` without wiping
+  `s3`/`smtp`/`telegram` test timestamps.
+
+### 5. Good/Base/Bad Cases
+
+- Good: Configuring ClamAV in production Admin Services, clicking Verify
+  (`zPING\x00 -> PONG`), uploading a file, and seeing it transition from
+  `pending` to `clean` within seconds (or to `scan_failed` with explicit error
+  detail in Admin Queues if object storage/clamd fails).
+- Base: `pastebox worker` with default flags polls every `3s` and logs any scan
+  failure at `Warn`/`Error` level.
+- Bad: Leaving attachments stuck in `pending` forever when object reading fails,
+  silencing worker job errors at `Debug` without `err`, or blocking scoped
+  `scanner` saves on unrelated `http://localhost` OAuth defaults.
+
+### 6. Tests Required
+
+- `internal/scanner/scanner_test.go`: NUL-terminated `OK` / `FOUND` parsing and
+  `TestPingClamAV`.
+- `internal/app/scan_stream_test.go`:
+  `TestAttachmentScanMarksScanFailedWhenObjectStreamFailsAndRecoversOnRetry` and
+  `TestAdminProviderTestScannerAndWorkerStatusAndScopedProductionSave`.
+- `internal/worker/worker_test.go`: `TestRunnerLogsScanFailureDetailsAtInfoLevel`.
+- Run `make test-api` and `go vet ./...`.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```go
+// Returns error without updating scan_status -> attachment stays "pending" forever.
+body, _, err := s.objectStream(ctx, attachment.ObjectKey)
+if err != nil {
+    return err
+}
+```
+
+#### Correct
+
+```go
+body, _, err := s.objectStream(ctx, attachment.ObjectKey)
+if err != nil {
+    s.markAttachmentScanFailure(attachmentID, "object_storage_unavailable")
+    return err
+}
+```

@@ -662,3 +662,127 @@ test("scan descriptions keep localized risk details when present", () => {
     assert.equal(detail.canDownload, true);
   }
 });
+
+test("public share screen auto-opens passwordless shares, hides raw token input, and removes duplicate clay illustrations", () => {
+  const sourceText = app.getText();
+  assert.ok(
+    !sourceText.includes("clay-hero-ai.png") &&
+      !sourceText.includes("clay-footer-ai.png"),
+    "duplicate clay illustrations must not be rendered",
+  );
+  assert.ok(
+    sourceText.includes("autoOpenedShareToken.current === publicShareToken"),
+    "public share auto-open must be guarded against double invocation",
+  );
+
+  const React = require("../web/node_modules/react");
+  const {
+    renderToStaticMarkup,
+  } = require("../web/node_modules/react-dom/server");
+  const icons = Object.fromEntries(
+    [
+      "Ban",
+      "ClipboardCopy",
+      "Clock3",
+      "FileText",
+      "ImageIcon",
+      "KeyRound",
+      "Link2",
+      "LockKeyhole",
+    ].map((name) => [
+      name,
+      () => React.createElement("svg", { "data-icon": name }),
+    ]),
+  );
+  const Screen = functionFromSource("PublicShareScreen", {
+    React,
+    useState: (initial) => [initial, () => {}],
+    useEffect: () => {},
+    ...icons,
+    copyFor: (language) => (key) =>
+      translations[language][key] ?? translations.en[key] ?? key,
+    transferCopyFor: () => ({
+      burnDestroyed: "Destroyed",
+      claimFailed: "Failed",
+      stateReady: "Ready",
+    }),
+    terminalSendState: () => false,
+    transferStateLabel: (state) => state,
+    formatDuration: (value) => `${value}s`,
+    formatBytes: (value) => `${value} B`,
+    sharedAttachmentDownloadPath: (token, id) => `/s/${token}/${id}`,
+    attachmentScanDetail: scanDetail,
+    AttachmentDownloadItem: ({ attachment }) =>
+      React.createElement("a", {}, attachment.fileName),
+    TransferClaimPanel: () => React.createElement("div", {}, "claim-panel"),
+    ConnectionBadge: () => null,
+    PublicFooter: () => React.createElement("footer", {}, "footer"),
+  });
+
+  const openHtml = renderToStaticMarkup(
+    React.createElement(Screen, {
+      gate: "open",
+      password: "",
+      access: {
+        paste: {
+          id: "pst_1",
+          title: "Release bundle",
+          text: "",
+          secondsToLive: 3600,
+          attachments: [
+            {
+              id: "att_1",
+              fileName: "bundle.zip",
+              contentType: "application/zip",
+              size: 2048,
+              scanStatus: "clean",
+            },
+          ],
+        },
+        share: { token: "O1L2oTHmk20Clpug4nADF", visitCount: 1, maxVisits: 0 },
+      },
+      message: "",
+      busy: false,
+      claimBusy: false,
+      onPassword: () => {},
+      onOpen: () => {},
+      onClaim: () => {},
+      onCompleteClaim: () => {},
+      live: null,
+      liveConnection: "connected",
+      locale: "zh-CN",
+    }),
+  );
+  assert.ok(openHtml.includes("Release bundle"));
+  assert.ok(openHtml.includes("bundle.zip"));
+  assert.ok(
+    !openHtml.includes('type="password"'),
+    "passwordless opened share must not show password input",
+  );
+  assert.ok(
+    !openHtml.includes("O1L2oTHmk20Clpug4nADF"),
+    "opened share must not show raw share token input",
+  );
+  assert.ok(!openHtml.includes("clay-"));
+
+  const passwordHtml = renderToStaticMarkup(
+    React.createElement(Screen, {
+      gate: "password",
+      password: "",
+      access: null,
+      message: "",
+      busy: false,
+      claimBusy: false,
+      onPassword: () => {},
+      onOpen: () => {},
+      onClaim: () => {},
+      onCompleteClaim: () => {},
+      live: null,
+      liveConnection: "disconnected",
+      locale: "zh-CN",
+    }),
+  );
+  assert.ok(passwordHtml.includes('type="password"'));
+  assert.ok(passwordHtml.includes("此分享受密码保护"));
+  assert.ok(!passwordHtml.includes('role="alert"'));
+});
