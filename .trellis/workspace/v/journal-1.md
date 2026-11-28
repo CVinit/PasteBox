@@ -840,3 +840,233 @@ Resume after e6a2a884 API failures. Verified split compose rendering, path overr
 ### Next Steps
 
 - None - task complete
+
+
+## Session 24: 普通提示与移动端投放概览优化
+
+**Date**: 2026-10-12
+**Task**: 普通提示与移动端投放概览优化
+**Branch**: `main`
+
+### Summary
+
+延续原会话并完成用户已确认 UI 方案：普通提示补齐内边距和圆角，手机 inbox 概览隐藏介绍并改紧凑 2×2。13 项前端测试、类型检查、构建通过；只读模拟接口浏览器检查三种模式、四种语言手机布局、空记录提示及桌面对照通过。真实上传/领取未验收，未提交、未推送、未部署，等待用户效果验收。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 25: 工作区折叠与显式选择：本地预览待验收
+
+**Date**: 2026-10-13
+**Task**: 工作区折叠与显式选择：本地预览待验收
+**Branch**: `main`
+
+### Summary
+
+确认追加手机菜单、桌面侧栏与全页概览折叠；详情仅点击后展示。25 项测试、类型检查、构建及最终浏览器矩阵通过。保留 5187 空/有内容只读预览；本地提交未推送，用户验收待完成，任务未归档。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `002849b` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 26: 工作区公共用量与内容卡片第三轮
+
+**Date**: 2026-10-17
+**Task**: 工作区公共用量与内容卡片第三轮
+**Branch**: `main`
+
+### Summary
+
+恢复原会话已确认范围：四项统计移入侧栏公共套餐区，删除分区介绍/概览，美化内容卡片并改名为我的内容。31 项前端测试、类型检查、构建、23 组隔离浏览器检查通过。原只读预览更新并核对哈希；本轮未提交、未推送、未部署，任务等待用户观感验收。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 27: 公共用量与内容卡片提交推送
+
+**Date**: 2026-10-17
+**Task**: 公共用量与内容卡片提交推送
+**Branch**: `main`
+
+### Summary
+
+用户要求提交并推送；四个任务文件提交 c9281b7，连同此前 002849b 推送 origin/main，并独立核对远端 SHA。提交前 31 项测试、类型检查、构建和格式检查复跑通过；浏览器沿用同源码哈希的 23 组通过证据。55 个原有无关文件/链接保全通过。待观感验收的 Trellis 记录保留本地；未部署、未归档。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c9281b7445759a0a12d0e7b39e23f3b879b0ea70` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 28: 后台管理重构与套餐展示开关
+
+**Date**: 2026-10-20
+**Task**: 后台管理重构与套餐展示开关
+**Branch**: `main`
+
+### Summary
+
+新增用户、文件、分享管理及分页搜索；全站套餐展示开关；审计表格与手机导航。make test、make test-postgres、构建及桌面/320px/375px浏览器验收通过，静态资源同步。已有日志含其他未提交改动，保留未提交状态。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `056b90b` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 29: 后台非全屏布局与网页内下拉
+
+**Date**: 2026-10-20
+**Task**: 后台非全屏布局与网页内下拉
+**Branch**: `main`
+
+### Summary
+
+按后台内容宽度折叠导航，替换全部后台原生选择框；键盘与视口定位可用；38 条前端测试、Go 测试及构建通过；240 组布局与 144 组四语言验收通过，静态资源已同步。既有工作日志改动保留，未推送或部署。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `91e2eae` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 30: 修复 ClamAV 扫描、免密取件流程与全站视觉重构
+
+**Date**: 2026-11-29
+**Task**: 修复 ClamAV 扫描、免密取件流程与全站视觉重构
+**Branch**: `main`
+
+### Summary
+
+修复生产 ClamAV 扫描滞留 pending 与管理后台诊断、实现免密分享自动打开并移除重复插画、完成全站瑞士精密工具风重构与测试验证，已提交推送至 origin/main。
+
+### Main Changes
+
+- 修复 ClamAV 流式响应 NUL 字节解析并新增 `PingClamAV` 真实健康探测；`objectStream` 失败时标记 `scan_failed` 并支持重试自动恢复。
+- 修复生产环境分模块保存配置的校验死锁与 Worker 热更新逻辑，默认轮询间隔缩短至 `3s`，失败重试升级为 `Warn`/`Error` 结构化日志，并在管理后台接入 Worker 心跳与 Scanner/S3 真实测试及队列失败详情展示。
+- 修复免密分享 `/s/<token>` 进入密码页问题（StrictMode 防重入自动探测 + `PublicShareGate` 状态机）并移除全站重复粘土插画。
+- 全站重构为瑞士精密工具风设计体系，完成桌面与 375px 移动端浏览器实测、嵌入静态资源同步与前后端 code-spec 沉淀。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8b455e8` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
