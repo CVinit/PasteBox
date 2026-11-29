@@ -1,80 +1,89 @@
 /* ==========================================================================
-   PasteBox Design System — Swiss Precision Utility
-   Crisp light surfaces, hairline borders, high-legibility typography,
-   deep graphite primary actions, cobalt focus/selection accents.
+   PasteBox Design System — Relume Editorial Studio Aesthetic
+   Warm alabaster/stone canvas (#f1efea), pure white floating sheets (#ffffff),
+   hairline warm-stone rules, obsidian primary controls (#161616),
+   Relume Electric Violet accents (#6248ff), and warm-stone recessed inputs.
    ========================================================================== */
 
 :root {
   color-scheme: light;
   --font-sans:
-    "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
   --font-mono:
     "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas,
     monospace;
 
-  /* Surface hierarchy */
-  --bg: #f7f8fa;
+  /* Warm Alabaster & Pure White Surface Hierarchy */
+  --bg: #f1efea;
   --panel: #ffffff;
   --surface-card: #ffffff;
-  --surface-subtle: #f1f3f7;
-  --surface-hover: #eaeef5;
-  --surface-active: #e3e8f2;
+  --surface-tint: #f8f7f4;
+  --surface-subtle: #e9e6e0;
+  --surface-hover: #e2dfd8;
+  --surface-active: #d9d5cd;
+  --surface-muted-card: #eae6df;
 
-  /* Ink hierarchy */
-  --ink: #111827;
-  --ink-strong: #090d16;
-  --muted: #525e70;
-  --subtle: #6b778a;
+  /* Charcoal Ink Hierarchy */
+  --ink-strong: #111111;
+  --ink: #161616;
+  --muted: #5e5c57;
+  --subtle: #84817a;
 
-  /* Borders */
-  --line: #e2e6ee;
-  --line-strong: #cbd3df;
+  /* Warm-Stone Hairline Borders */
+  --line: #e4e1db;
+  --line-strong: #cfcbc3;
 
-  /* Brand & interactive accents */
-  --primary: #111827;
-  --primary-hover: #1f2937;
+  /* Brand & Interactive Accents (Obsidian + Relume Electric Violet) */
+  --primary: #161616;
+  --primary-hover: #2b2a27;
   --primary-ink: #ffffff;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --accent-border: #bfdbfe;
-  --brand-teal: #2563eb;
-  --focus-ring: rgba(37, 99, 235, 0.22);
+  --accent: #6248ff;
+  --accent-hover: #4f35e8;
+  --accent-soft: #f2efff;
+  --accent-border: #cdc2ff;
+  --brand-teal: #6248ff;
+  --focus-ring: rgba(98, 72, 255, 0.2);
+  --relume-gradient: linear-gradient(
+    135deg,
+    #f07152 0%,
+    #c952b8 48%,
+    #6248ff 100%
+  );
 
-  /* Semantic tones */
-  --success: #047857;
-  --success-bg: #ecfdf5;
-  --success-border: #a7f3d0;
-  --warning: #b45309;
-  --warning-bg: #fffbeb;
-  --warning-border: #fde68a;
-  --danger: #dc2626;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
+  /* Semantic Tones harmonized with warm stone */
+  --success: #157347;
+  --success-bg: #ebf7f0;
+  --success-border: #bce3cc;
+  --warning: #b54708;
+  --warning-bg: #fff4e8;
+  --warning-border: #f7cfa6;
+  --danger: #c9332b;
+  --danger-bg: #fef0ef;
+  --danger-border: #f8c7c3;
 
-  /* Form controls */
-  --field-bg: #ffffff;
-  --field-border: #d0d7e2;
-  --field-border-hover: #9aa7ba;
-  --field-disabled-bg: #f3f5f8;
-  --field-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  /* Relume Recessed Warm-Stone Form Controls */
+  --field-bg: #f4f2ee;
+  --field-border: #dedad2;
+  --field-border-hover: #c5c0b7;
+  --field-disabled-bg: #ebe8e2;
+  --field-shadow: none;
 
-  /* Radii & elevation */
+  /* Crisp Architectural Radii & Warm Ambient Elevation */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-xs: 0 1px 2px rgba(22, 22, 22, 0.04);
   --shadow-sm:
-    0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+    0 1px 3px rgba(22, 22, 22, 0.06), 0 1px 2px rgba(22, 22, 22, 0.03);
   --shadow-md:
-    0 10px 26px -10px rgba(15, 23, 42, 0.1),
-    0 2px 6px -2px rgba(15, 23, 42, 0.05);
+    0 12px 30px -12px rgba(22, 22, 22, 0.1),
+    0 2px 6px -2px rgba(22, 22, 22, 0.04);
   --shadow-lg:
-    0 20px 44px -16px rgba(15, 23, 42, 0.16),
-    0 4px 12px -4px rgba(15, 23, 42, 0.06);
+    0 22px 48px -16px rgba(22, 22, 22, 0.16),
+    0 4px 12px -4px rgba(22, 22, 22, 0.06);
 }
 
 *,
@@ -150,9 +159,9 @@ img {
 
 .brand-mark strong {
   display: block;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.028em;
   color: var(--ink-strong);
   line-height: 1.2;
 }
@@ -168,29 +177,42 @@ img {
   width: 34px;
   height: 34px;
   flex-shrink: 0;
-  border-radius: var(--radius-md);
-  background: var(--primary);
-  color: var(--primary-ink);
+  border-radius: 9px;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#161616, #161616) padding-box,
+    var(--relume-gradient) border-box;
+  color: #ffffff;
   display: inline-grid;
   place-items: center;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 2px 10px -2px rgba(98, 72, 255, 0.28);
 }
 
 .eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 7px;
+  padding: 4px 11px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.005em;
+  box-shadow: var(--shadow-xs);
 }
 
-/* Base buttons */
+.eyebrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+/* Base buttons — crisp Relume white bordered secondary */
 button {
   font-family: inherit;
   font-size: 13.5px;
@@ -215,12 +237,12 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: var(--surface-subtle);
-  border-color: var(--field-border-hover);
+  background: var(--surface-tint);
+  border-color: #b8b3aa;
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -248,8 +270,8 @@ button:disabled {
 
 .ghost-button:hover,
 .landing-link-button:hover {
-  background: var(--surface-subtle);
-  border-color: var(--field-border-hover);
+  background: var(--surface-tint);
+  border-color: #b8b3aa;
 }
 
 .landing-primary-button,
@@ -272,7 +294,7 @@ button:disabled {
   transition:
     background-color 140ms ease,
     border-color 140ms ease,
-    transform 120ms ease;
+    box-shadow 140ms ease;
 }
 
 .landing-primary-button:hover:not(:disabled),
@@ -284,7 +306,7 @@ button:disabled {
 .landing-primary-button.large,
 .landing-link-button.large {
   min-height: 44px;
-  padding: 10px 18px;
+  padding: 10px 20px;
   font-size: 14.5px;
 }
 
@@ -297,8 +319,8 @@ button:disabled {
 
 .danger:hover:not(:disabled),
 .admin-danger-button:hover:not(:disabled) {
-  background: #fee2e2;
-  border-color: #fca5a5;
+  background: #fde2e0;
+  border-color: #f2a9a3;
 }
 
 .button-row {
@@ -314,7 +336,7 @@ button:disabled {
 
 .button-row.compact button {
   min-height: 34px;
-  padding: 6px 10px;
+  padding: 6px 11px;
   font-size: 12.5px;
 }
 
@@ -340,7 +362,7 @@ button:disabled {
   border-color: var(--accent-border);
 }
 
-/* Editable form controls with crisp boundaries */
+/* Editable form controls — Relume warm-stone recessed fill snapping to white on focus */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 textarea,
 select {
@@ -372,6 +394,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
 textarea:focus,
 select:focus {
   outline: none;
+  background: var(--panel);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
@@ -415,7 +438,7 @@ input[type="checkbox"] {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 .form-grid.single {
@@ -485,11 +508,11 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
   border: 1px solid var(--line);
   background: var(--surface-subtle);
   color: var(--muted);
@@ -600,26 +623,26 @@ input[type="checkbox"] {
 }
 
 /* ==========================================================================
-   Landing Page (/)
+   Landing Page (/) — Relume Editorial Warm-Stone Aesthetic
    ========================================================================== */
 
 .landing-page {
   min-height: 100vh;
-  max-width: 1180px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0 24px 64px;
+  padding: 0 28px 72px;
   display: flex;
   flex-direction: column;
-  gap: 56px;
+  gap: 64px;
 }
 
 .landing-nav {
   position: sticky;
   top: 0;
   z-index: 20;
-  margin: 0 -24px;
-  padding: 14px 24px;
-  background: rgba(247, 248, 250, 0.88);
+  margin: 0 -28px;
+  padding: 14px 28px;
+  background: rgba(241, 239, 234, 0.9);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -631,24 +654,40 @@ input[type="checkbox"] {
 .landing-links {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 4px;
 }
 
 .landing-links a {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--muted);
-  transition: color 140ms ease;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .landing-links a:hover {
-  color: var(--ink);
+  background: var(--surface-subtle);
+  color: var(--ink-strong);
 }
 
 .landing-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.landing-actions .landing-link-button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.landing-actions .landing-link-button:hover {
+  background: var(--surface-subtle);
+  border-color: transparent;
 }
 
 .landing-user {
@@ -659,37 +698,44 @@ input[type="checkbox"] {
 }
 
 .landing-primary-button.landing-user {
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--primary-ink);
   padding: 9px 16px;
 }
 
+.landing-primary-button.landing-user:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
 .landing-primary-button.landing-user span:last-child {
   padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.24);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
   font-weight: 600;
 }
 
 .landing-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  gap: 40px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  gap: 44px;
   align-items: start;
-  padding-top: 12px;
+  padding-top: 8px;
 }
 
 .landing-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 18px;
+  gap: 20px;
 }
 
 .landing-copy h1 {
   margin: 0;
-  font-size: clamp(32px, 4.2vw, 48px);
+  font-size: clamp(36px, 4.4vw, 52px);
   font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.032em;
+  line-height: 1.09;
+  letter-spacing: -0.036em;
   color: var(--ink-strong);
 }
 
@@ -698,7 +744,7 @@ input[type="checkbox"] {
   font-size: 16px;
   line-height: 1.65;
   color: var(--muted);
-  max-width: 52ch;
+  max-width: 50ch;
 }
 
 .landing-cta-row {
@@ -713,11 +759,11 @@ input[type="checkbox"] {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 16px;
-  box-shadow: var(--shadow-sm);
+  padding: 18px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
 }
 
 .pickup-entry-heading {
@@ -730,7 +776,7 @@ input[type="checkbox"] {
 .pickup-entry-heading strong {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 .pickup-entry-heading span {
@@ -767,7 +813,7 @@ input[type="checkbox"] {
 
 .landing-facts {
   list-style: none;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   width: 100%;
   display: grid;
@@ -778,17 +824,18 @@ input[type="checkbox"] {
 .landing-facts li {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .landing-facts strong {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
   color: var(--ink-strong);
 }
@@ -805,7 +852,7 @@ input[type="checkbox"] {
   gap: 16px;
 }
 
-/* Guest Workbench */
+/* Guest Workbench — Relume Wireframe Inspector Card */
 .guest-workbench {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -822,55 +869,73 @@ input[type="checkbox"] {
   gap: 6px;
   padding: 12px 18px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-subtle);
+  background: var(--surface-tint);
 }
 
 .clipboard-window-bar > span {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--line-strong);
+  background: #d8d4cc;
+}
+
+.clipboard-window-bar > span:first-child {
+  background: #f07152;
+}
+
+.clipboard-window-bar > span:nth-child(2) {
+  background: #c952b8;
+}
+
+.clipboard-window-bar > span:nth-child(3) {
+  background: #6248ff;
 }
 
 .guest-workbench-bar strong {
   margin-left: auto;
   font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--muted);
 }
 
 .guest-workbench-tabs {
   display: inline-flex;
   align-self: flex-start;
-  margin: 16px 18px 0;
-  padding: 3px;
-  gap: 3px;
+  margin: 18px 20px 0;
+  padding: 4px;
+  gap: 4px;
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   border: 1px solid var(--line);
 }
 
 .guest-workbench-tabs button {
-  min-height: 32px;
-  padding: 5px 13px;
+  min-height: 34px;
+  padding: 5px 14px;
   font-size: 13px;
+  font-weight: 500;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   box-shadow: none;
 }
 
-.guest-workbench-tabs button.active {
-  background: var(--panel);
+.guest-workbench-tabs button:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.72);
   color: var(--ink-strong);
+}
+
+.guest-workbench-tabs button.active {
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 1px 2px rgba(22, 22, 22, 0.2);
 }
 
 .guest-workbench-panel {
-  padding: 18px;
+  padding: 18px 20px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -892,8 +957,8 @@ input[type="checkbox"] {
   position: relative;
   border: 1.5px dashed var(--line-strong);
   border-radius: var(--radius-lg);
-  background: var(--bg);
-  padding: 28px 18px;
+  background: #f6f4ef;
+  padding: 30px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -908,6 +973,10 @@ input[type="checkbox"] {
     color 140ms ease;
 }
 
+.guest-upload-box svg {
+  color: var(--accent);
+}
+
 .guest-upload-box:hover,
 .guest-upload-box.dragging {
   border-color: var(--accent);
@@ -918,7 +987,7 @@ input[type="checkbox"] {
 .guest-upload-box strong {
   font-size: 14px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 .guest-upload-box span {
@@ -932,23 +1001,23 @@ input[type="checkbox"] {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 18px 16px;
+  padding: 13px 20px 16px;
   border-top: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--surface-tint);
   font-size: 12.5px;
   color: var(--muted);
 }
 
 .guest-workbench-actions > button {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--primary-ink);
   font-weight: 600;
 }
 
 .guest-workbench-actions > button:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .guest-status {
@@ -965,13 +1034,13 @@ input[type="checkbox"] {
 
 .guest-workbench > .guest-limit-note,
 .guest-workbench > .guest-status {
-  padding: 10px 18px 14px;
+  padding: 11px 20px 14px;
   border-top: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--surface-tint);
 }
 
 .guest-share-result {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 16px;
@@ -987,7 +1056,7 @@ input[type="checkbox"] {
 }
 
 .guest-share-block span {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
@@ -1010,7 +1079,7 @@ input[type="checkbox"] {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(15, 23, 42, 0.42);
+  background: rgba(22, 22, 22, 0.42);
   backdrop-filter: blur(4px);
   display: grid;
   place-items: center;
@@ -1043,7 +1112,7 @@ input[type="checkbox"] {
   font-size: 14px;
 }
 
-/* Landing Workflow Strip, Features, Pricing, CTA */
+/* Landing Workflow Strip, Features, Pricing, Dark Showcase CTA */
 .landing-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1053,11 +1122,12 @@ input[type="checkbox"] {
 .landing-strip article {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 20px;
+  border-radius: var(--radius-xl);
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
   box-shadow: var(--shadow-xs);
 }
 
@@ -1065,18 +1135,23 @@ input[type="checkbox"] {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
 }
 
 .landing-strip strong {
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
   color: var(--ink-strong);
 }
 
 .landing-strip p {
   margin: 0;
   font-size: 13.5px;
+  line-height: 1.6;
   color: var(--muted);
 }
 
@@ -1085,17 +1160,18 @@ input[type="checkbox"] {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 6px;
 }
 
 .landing-section-heading h2 {
   margin: 0;
-  font-size: clamp(22px, 2.8vw, 30px);
+  font-size: clamp(24px, 3vw, 34px);
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
   color: var(--ink-strong);
-  max-width: 36ch;
+  max-width: 34ch;
 }
 
 .landing-feature-grid {
@@ -1107,11 +1183,12 @@ input[type="checkbox"] {
 .landing-feature-card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 22px;
+  border-radius: var(--radius-xl);
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
   box-shadow: var(--shadow-xs);
 }
 
@@ -1119,25 +1196,31 @@ input[type="checkbox"] {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
 }
 
 .landing-feature-card strong {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
   color: var(--ink-strong);
 }
 
 .landing-feature-card p {
   margin: 0;
   font-size: 13.5px;
+  line-height: 1.6;
   color: var(--muted);
 }
 
+/* Pricing — directly inspired by Relume's tiered warm-putty / white / gradient-pro cards */
 .landing-pricing {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .landing-plan-grid {
@@ -1149,34 +1232,55 @@ input[type="checkbox"] {
 .landing-plan-card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 22px;
+  border-radius: var(--radius-xl);
+  padding: 26px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   box-shadow: var(--shadow-xs);
 }
 
-.landing-plan-card--pro,
+.landing-plan-card--free {
+  background: var(--surface-muted-card);
+  border-color: #dedad2;
+}
+
 .landing-plan-card--plus {
-  border-color: var(--accent-border);
+  background: var(--panel);
+  border-color: var(--line-strong);
+}
+
+.landing-plan-card--pro {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    var(--relume-gradient) border-box;
+  box-shadow: var(--shadow-md);
 }
 
 .landing-plan-card strong {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  color: var(--ink-strong);
+}
+
+.landing-plan-card--pro strong {
+  background: var(--relume-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .landing-plan-card > span {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 
 .landing-plan-card dl {
-  margin: 4px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  margin: 6px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(22, 22, 22, 0.09);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -1188,10 +1292,11 @@ input[type="checkbox"] {
 }
 
 .landing-plan-card dd {
-  margin: 2px 0 0;
-  font-size: 15px;
-  font-weight: 600;
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
   color: var(--ink-strong);
 }
 
@@ -1201,36 +1306,42 @@ input[type="checkbox"] {
   color: var(--subtle);
 }
 
+/* Dark Obsidian Showcase CTA Band — matching Relume's dark showcase card */
 .landing-cta-band {
-  background: var(--primary);
-  color: var(--primary-ink);
+  background: #141414;
+  color: #ffffff;
   border-radius: var(--radius-xl);
-  padding: 32px;
+  padding: 40px 36px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow-lg);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 28px;
   flex-wrap: wrap;
 }
 
 .landing-cta-band-copy {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   max-width: 58ch;
 }
 
 .landing-cta-band h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: clamp(24px, 3vw, 32px);
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: #ffffff;
 }
 
 .landing-cta-band p {
   margin: 0;
-  color: #cbd5e1;
-  font-size: 14.5px;
+  color: #a8a49c;
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 .landing-cta-badges {
@@ -1241,7 +1352,7 @@ input[type="checkbox"] {
   flex-wrap: wrap;
   gap: 14px;
   font-size: 13px;
-  color: #e2e8f0;
+  color: #e4e1db;
 }
 
 .landing-cta-badges li {
@@ -1250,14 +1361,20 @@ input[type="checkbox"] {
   gap: 6px;
 }
 
+.landing-cta-badges svg {
+  color: #a494ff;
+}
+
 .landing-cta-band .landing-primary-button {
   background: #ffffff;
-  color: var(--primary);
+  color: #141414;
   border-color: #ffffff;
+  box-shadow: none;
 }
 
 .landing-cta-band .landing-primary-button:hover {
-  background: #f1f5f9;
+  background: #f1efea;
+  border-color: #f1efea;
 }
 
 /* ==========================================================================
@@ -1266,8 +1383,8 @@ input[type="checkbox"] {
 
 .send-queue {
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--bg);
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -1284,7 +1401,7 @@ input[type="checkbox"] {
 }
 
 .send-queue-head strong {
-  color: var(--ink);
+  color: var(--ink-strong);
   font-weight: 600;
 }
 
@@ -1300,8 +1417,8 @@ input[type="checkbox"] {
 .send-queue-item {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1326,7 +1443,7 @@ input[type="checkbox"] {
 .send-queue-name {
   font-size: 13px;
   font-weight: 500;
-  color: var(--ink);
+  color: var(--ink-strong);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1375,9 +1492,9 @@ input[type="checkbox"] {
 
 .send-settings-group {
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  padding: 13px 14px;
+  border-radius: var(--radius-lg);
+  background: #f6f4ef;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1405,8 +1522,7 @@ input[type="checkbox"] {
   min-height: 40px;
   border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
-  background: var(--field-bg);
-  box-shadow: var(--field-shadow);
+  background: var(--panel);
   color: var(--muted);
   min-width: 0;
   transition:
@@ -1437,6 +1553,7 @@ input[type="checkbox"] {
   input:not([type="checkbox"]):focus,
 .send-settings > label:not(.send-settings-toggle) select:focus {
   outline: none;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -1444,12 +1561,31 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding: 4px 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
   cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.send-settings-toggle:hover {
+  border-color: var(--field-border-hover);
+  background: var(--surface-tint);
+}
+
+.send-settings-toggle:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+  font-weight: 600;
 }
 
 .send-settings-hint {
@@ -1485,10 +1621,10 @@ input[type="checkbox"] {
 }
 
 .public-footer-group strong {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--subtle);
 }
 
@@ -1511,12 +1647,12 @@ input[type="checkbox"] {
 }
 
 .public-footer-group a:hover {
-  color: var(--ink);
-  text-decoration-color: var(--ink);
+  color: var(--ink-strong);
+  text-decoration-color: var(--ink-strong);
 }
 
 /* ==========================================================================
-   Auth Pages (/login, /register, /password-reset)
+   Auth Pages (/login, /register, /password-reset) — Relume Clean Auth Sheet
    ========================================================================== */
 
 .auth-screen {
@@ -1540,7 +1676,7 @@ input[type="checkbox"] {
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
   padding: 32px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1559,7 +1695,7 @@ input[type="checkbox"] {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.2;
+  line-height: 1.18;
   color: var(--ink-strong);
 }
 
@@ -1576,9 +1712,9 @@ input[type="checkbox"] {
 }
 
 .auth-preview-card article {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -1589,7 +1725,7 @@ input[type="checkbox"] {
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-hover);
 }
 
 .auth-preview-card strong {
@@ -1629,7 +1765,7 @@ input[type="checkbox"] {
 .auth-mode-tabs a {
   text-align: center;
   padding: 8px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   font-size: 13.5px;
   font-weight: 500;
   color: var(--muted);
@@ -1638,11 +1774,16 @@ input[type="checkbox"] {
     color 140ms ease;
 }
 
-.auth-mode-tabs a.active {
-  background: var(--panel);
+.auth-mode-tabs a:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.72);
   color: var(--ink-strong);
+}
+
+.auth-mode-tabs a.active {
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 1px 2px rgba(22, 22, 22, 0.2);
 }
 
 .auth-form {
@@ -1703,7 +1844,7 @@ input[type="checkbox"] {
 .auth-forgot-button:hover:not(:disabled),
 .auth-text-button:hover:not(:disabled),
 .auth-secondary-action:hover:not(:disabled) {
-  color: var(--ink);
+  color: var(--ink-strong);
   background: var(--surface-subtle);
   border-color: transparent;
 }
@@ -1755,7 +1896,7 @@ input[type="checkbox"] {
 }
 
 .share-gate-card {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 28px 24px;
@@ -1858,7 +1999,7 @@ input[type="checkbox"] {
   padding: 16px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--surface-tint);
   color: var(--ink);
   font-size: 13.5px;
   line-height: 1.6;
@@ -1925,7 +2066,7 @@ input[type="checkbox"] {
   padding: 11px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--surface-tint);
   font-size: 13.5px;
 }
 
@@ -1960,7 +2101,7 @@ input[type="checkbox"] {
   object-fit: contain;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--surface-tint);
 }
 
 /* Attachment Download Rows */
@@ -1972,7 +2113,7 @@ input[type="checkbox"] {
   padding: 10px 13px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--surface-tint);
   color: var(--ink);
   transition:
     border-color 140ms ease,
@@ -1980,7 +2121,7 @@ input[type="checkbox"] {
 }
 
 a.attachment-link:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   background: var(--accent-soft);
 }
 
@@ -2025,7 +2166,7 @@ a.attachment-link:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
   padding: 26px 28px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   display: grid;
   gap: 16px;
 }
@@ -2068,33 +2209,32 @@ a.attachment-link:hover {
 .public-sidebar {
   position: sticky;
   top: 20px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 16px;
+  background: transparent;
+  padding: 8px 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
 .public-sidebar strong {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--subtle);
+  padding: 0 10px;
 }
 
 .public-sidebar nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .public-sidebar a {
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
   color: var(--muted);
   transition:
     background-color 120ms ease,
@@ -2103,12 +2243,12 @@ a.attachment-link:hover {
 
 .public-sidebar a:hover {
   background: var(--surface-subtle);
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 .public-sidebar a.active {
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  background: var(--surface-hover);
+  color: var(--ink-strong);
   font-weight: 600;
 }
 
@@ -2140,7 +2280,7 @@ a.attachment-link:hover {
 }
 
 .support-contact-card > div {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: 14px 16px;
@@ -2156,7 +2296,7 @@ a.attachment-link:hover {
 
 .support-contact-card a {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-hover);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -2181,23 +2321,24 @@ a.attachment-link:hover {
 }
 
 /* ==========================================================================
-   Authenticated Workspace (/app)
+   Authenticated Workspace (/app) — Relume Seamless Warm-Stone Dashboard
    ========================================================================== */
 
 .app-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
   background: var(--bg);
 }
 
+/* Seamless warm-stone rail matching Relume's Site Builder / Library sidebar */
 .sidebar {
-  background: var(--panel);
+  background: var(--bg);
   border-right: 1px solid var(--line);
   padding: 18px 14px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -2209,17 +2350,23 @@ a.attachment-link:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 4px;
+  padding: 2px 4px;
 }
 
 .sidebar-toggle {
-  min-height: 34px;
-  width: 34px;
+  min-height: 32px;
+  width: 32px;
   padding: 0;
-  border-color: var(--line);
-  background: var(--panel);
+  border-color: transparent;
+  background: transparent;
   color: var(--muted);
   flex-shrink: 0;
+}
+
+.sidebar-toggle:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: transparent;
+  color: var(--ink-strong);
 }
 
 .mobile-view-label,
@@ -2249,7 +2396,7 @@ a.attachment-link:hover {
   width: 100%;
   justify-content: flex-start;
   min-height: 38px;
-  padding: 8px 11px;
+  padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -2261,14 +2408,18 @@ a.attachment-link:hover {
 .nav-item:hover:not(:disabled) {
   background: var(--surface-subtle);
   border-color: transparent;
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 .nav-item.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-hover);
+  background: var(--surface-hover);
+  border-color: transparent;
+  color: var(--ink-strong);
   font-weight: 600;
+}
+
+.nav-item.active svg {
+  color: var(--accent);
 }
 
 .nav-label {
@@ -2277,12 +2428,13 @@ a.attachment-link:hover {
   text-overflow: ellipsis;
 }
 
-/* Quota Panel & 2x2 Usage Grid — preserves workspace layout tests */
+/* Quota Panel & 2x2 Usage Grid — Pure white floating card inside warm-stone rail */
 .quota-panel {
-  background: var(--bg);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 13px;
+  padding: 14px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2295,9 +2447,17 @@ a.attachment-link:hover {
   gap: 6px;
 }
 
+.quota-heading .eyebrow {
+  background: var(--surface-tint);
+  border-color: var(--line);
+  box-shadow: none;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
 .quota-heading strong {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 700;
   color: var(--ink-strong);
 }
 
@@ -2305,17 +2465,18 @@ a.attachment-link:hover {
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
 }
 
 .quota-bar {
   height: 6px;
   border-radius: var(--radius-pill);
-  background: var(--line);
+  background: var(--surface-subtle);
   overflow: hidden;
 }
 
+.quota-bar > span,
 .quota-bar > div {
+  display: block;
   height: 100%;
   background: var(--accent);
   border-radius: inherit;
@@ -2332,9 +2493,9 @@ a.attachment-link:hover {
 .usage-stat {
   min-width: 0;
   overflow-wrap: anywhere;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  border: 1px solid #ece9e3;
+  border-radius: var(--radius-md);
   padding: 8px 9px;
   display: flex;
   flex-direction: column;
@@ -2377,8 +2538,15 @@ a.attachment-link:hover {
   margin-top: auto;
   width: 100%;
   justify-content: flex-start;
+  background: transparent;
   border-color: var(--line);
   color: var(--muted);
+}
+
+.sidebar-logout:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: var(--line-strong);
+  color: var(--ink-strong);
 }
 
 /* Desktop collapsed sidebar (84px icon rail) — preserves test contract */
@@ -2412,8 +2580,8 @@ a.attachment-link:hover {
 }
 
 .workspace-footer {
-  margin-top: 8px;
-  padding-top: 18px;
+  margin-top: 12px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -2436,7 +2604,7 @@ a.attachment-link:hover {
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--subtle);
 }
 
@@ -2455,24 +2623,25 @@ a.attachment-link:hover {
 }
 
 .workspace-footer-group a:hover {
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 /* Main Workspace Canvas */
 .workspace {
   min-width: 0;
-  padding: 20px 28px 40px;
+  padding: 24px 32px 48px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
+/* Topbar — Relume recessed warm-stone search bar on warm-stone canvas */
 .topbar {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 10px 14px;
-  box-shadow: var(--shadow-xs);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2485,20 +2654,27 @@ a.attachment-link:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--bg);
-  border: 1px solid var(--field-border);
+  background: #e6e3dd;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  padding: 0 11px;
-  min-height: 38px;
+  padding: 0 12px;
+  min-height: 40px;
   color: var(--muted);
   transition:
+    background-color 140ms ease,
     border-color 140ms ease,
     box-shadow 140ms ease;
 }
 
 .search-box {
-  flex: 1 1 240px;
+  flex: 1 1 260px;
+  max-width: 520px;
   min-width: 0;
+}
+
+.search-box:hover,
+.select-box:hover {
+  background: #e0ddd6;
 }
 
 .search-box:focus-within,
@@ -2521,7 +2697,31 @@ a.attachment-link:hover {
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
 .select-box select:focus {
   outline: none;
+  background: transparent;
   box-shadow: none;
+}
+
+.search-clear-button {
+  min-height: 26px;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+.search-clear-button:hover:not(:disabled) {
+  background: var(--surface-active);
+  color: var(--ink-strong);
+}
+
+.tag-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .tag-filter-pill {
@@ -2537,9 +2737,10 @@ a.attachment-link:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 7px 12px;
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--panel);
+  border: 1px solid var(--line);
   font-size: 13px;
   color: var(--ink);
 }
@@ -2571,6 +2772,7 @@ a.attachment-link:hover {
 .verify-banner input:not([type="checkbox"]) {
   flex: 1 1 180px;
   max-width: 260px;
+  background: var(--panel);
 }
 
 .verify-banner strong {
@@ -2589,7 +2791,7 @@ a.attachment-link:hover {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
-  padding: 20px;
+  padding: 22px 24px;
   box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
@@ -2599,7 +2801,7 @@ a.attachment-link:hover {
 
 .section-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
@@ -2607,9 +2809,9 @@ a.attachment-link:hover {
 
 .section-heading h2 {
   margin: 0;
-  font-size: 16.5px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
   color: var(--ink-strong);
 }
 
@@ -2623,11 +2825,11 @@ a.attachment-link:hover {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
-  padding: 20px;
-  box-shadow: var(--shadow-sm);
+  padding: 24px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .composer-heading {
@@ -2640,38 +2842,45 @@ a.attachment-link:hover {
 
 .composer-heading h1,
 .composer-heading h2 {
-  margin: 6px 0 0;
-  font-size: 20px;
+  margin: 8px 0 0;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.028em;
   color: var(--ink-strong);
 }
 
 .send-mode-tabs {
   display: inline-flex;
   align-self: flex-start;
-  padding: 3px;
-  gap: 3px;
+  padding: 4px;
+  gap: 4px;
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   border: 1px solid var(--line);
 }
 
 .send-mode-tabs button {
-  min-height: 32px;
-  padding: 5px 12px;
+  min-height: 34px;
+  padding: 5px 14px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.send-mode-tabs button:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-strong);
 }
 
 .send-mode-tabs button.active {
-  background: var(--panel);
-  color: var(--ink-strong);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 1px 2px rgba(22, 22, 22, 0.2);
 }
 
 .title-input {
@@ -2682,19 +2891,24 @@ a.attachment-link:hover {
   position: relative;
   border: 1.5px dashed var(--line-strong);
   border-radius: var(--radius-lg);
-  background: var(--bg);
-  padding: 22px 16px;
+  background: #f6f4ef;
+  padding: 28px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 6px;
-  color: var(--muted);
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 500;
   cursor: pointer;
   transition:
     border-color 140ms ease,
     background-color 140ms ease,
     color 140ms ease;
+}
+
+.drop-zone svg {
+  color: var(--accent);
 }
 
 .drop-zone:hover,
@@ -2722,8 +2936,11 @@ a.attachment-link:hover {
   background: var(--field-bg);
   border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
-  box-shadow: var(--field-shadow);
   color: var(--muted);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .tag-input-wrap:has(input:disabled) {
@@ -2732,6 +2949,7 @@ a.attachment-link:hover {
 }
 
 .tag-input-wrap:focus-within {
+  background: var(--panel);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
@@ -2740,7 +2958,8 @@ a.attachment-link:hover {
   flex-shrink: 0;
 }
 
-.tag-input-wrap input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+.tag-input-wrap
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
   flex: 1;
   min-width: 0;
   border: 0;
@@ -2751,6 +2970,7 @@ a.attachment-link:hover {
 
 .tag-input-wrap input:not([type="checkbox"]):focus {
   outline: none;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -2768,15 +2988,15 @@ a.attachment-link:hover {
 }
 
 .composer-controls > button[type="button"]:last-of-type {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--primary-ink);
   font-weight: 600;
 }
 
 .composer-controls > button[type="button"]:last-of-type:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 /* Content Grid & PasteList Cards — preserves all layout tests */
@@ -2801,7 +3021,7 @@ a.attachment-link:hover {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 14px 16px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2850,7 +3070,7 @@ a.attachment-link:hover {
   height: 34px;
   flex-shrink: 0;
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
   color: var(--muted);
   display: inline-grid;
@@ -2923,9 +3143,9 @@ a.attachment-link:hover {
   min-height: 26px;
   padding: 2px 9px;
   font-size: 12px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: var(--surface-subtle);
+  background: var(--surface-tint);
   color: var(--muted);
 }
 
@@ -2955,7 +3175,7 @@ a.attachment-link:hover {
 
 .paste-card .card-actions .icon-button:hover:not(:disabled) {
   background: var(--surface-subtle);
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 .paste-card .card-actions .icon-button.active {
@@ -2999,10 +3219,10 @@ a.attachment-link:hover {
 
 /* Lists, Plans, Orders, Sends */
 .list-card {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 13px 15px;
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3011,7 +3231,7 @@ a.attachment-link:hover {
   min-width: 0;
 }
 
-.list-card > div {
+.list-card > div:not(.form-grid):not(.button-row) {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -3062,7 +3282,7 @@ a.attachment-link:hover {
 }
 
 .plan-card {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 18px;
@@ -3072,8 +3292,11 @@ a.attachment-link:hover {
 }
 
 .plan-card.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    var(--relume-gradient) border-box;
+  box-shadow: var(--shadow-sm);
 }
 
 .plan-card strong {
@@ -3106,7 +3329,7 @@ a.attachment-link:hover {
 }
 
 .notice-card {
-  background: var(--bg);
+  background: var(--surface-tint);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: 14px 16px;
@@ -3123,20 +3346,39 @@ a.attachment-link:hover {
 }
 
 /* ==========================================================================
-   Admin Console (/app -> admin) — Container Queries & Responsive Spec
+   Admin Console (/app -> admin) — Relume Account / Team Settings Architecture
+   Borderless warm-stone canvas, floating left tab nav, pure white elevated
+   content sheets, crisp hairline rules, warm-stone inputs & obsidian CTAs.
    ========================================================================== */
 
-.admin-panel {
+.panel.admin-panel {
   container-name: admin;
   container-type: inline-size;
-  padding: 20px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 2px 0 0;
+  gap: 20px;
+}
+
+.admin-panel > .section-heading {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-panel > .section-heading h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink-strong);
 }
 
 .admin-console {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr);
   grid-template-rows: auto 1fr;
-  gap: 16px 22px;
+  gap: 16px 28px;
   align-items: start;
 }
 
@@ -3145,6 +3387,8 @@ a.attachment-link:hover {
   width: 100%;
   justify-content: space-between;
   min-height: 44px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
 }
 
 .admin-tabs {
@@ -3154,15 +3398,16 @@ a.attachment-link:hover {
   flex-direction: column;
   gap: 3px;
   position: sticky;
-  top: 16px;
+  top: 20px;
 }
 
 .admin-tabs button {
   width: 100%;
   justify-content: flex-start;
   min-height: 44px;
-  padding: 9px 12px;
+  padding: 9px 13px;
   border: 1px solid transparent;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted);
   font-size: 13.5px;
@@ -3173,13 +3418,13 @@ a.attachment-link:hover {
 .admin-tabs button:hover:not(:disabled) {
   background: var(--surface-subtle);
   border-color: transparent;
-  color: var(--ink);
+  color: var(--ink-strong);
 }
 
 .admin-tabs button.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-hover);
+  background: var(--surface-hover);
+  border-color: transparent;
+  color: var(--ink-strong);
   font-weight: 600;
 }
 
@@ -3189,16 +3434,15 @@ a.attachment-link:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
 }
 
 .admin-page-heading h2,
 .admin-page-heading h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: var(--ink-strong);
 }
 
@@ -3217,14 +3461,16 @@ a.attachment-link:hover {
   min-width: 0;
 }
 
+/* Floating pure white sheets on the warm-stone canvas (matching Relume Account/Team cards) */
 .admin-section {
-  background: var(--bg);
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 18px;
+  border-radius: var(--radius-xl);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -3237,19 +3483,22 @@ a.attachment-link:hover {
 
 .admin-section--tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 12px;
   align-items: start;
 }
 
 .admin-section--tiles > h3 {
   grid-column: 1 / -1;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
 
 .admin-section h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 650;
+  letter-spacing: -0.015em;
   color: var(--ink-strong);
 }
 
@@ -3264,8 +3513,23 @@ a.attachment-link:hover {
   min-height: 44px;
 }
 
+.admin-section > button[type="button"] {
+  align-self: flex-start;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.admin-section > button[type="button"]:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
 .admin-section .list-card {
-  background: var(--panel);
+  background: var(--surface-tint);
+  border: 1px solid #ece9e3;
+  border-radius: var(--radius-lg);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -3278,25 +3542,42 @@ a.attachment-link:hover {
   gap: 5px;
 }
 
-.admin-section--tiles .list-card:has(> strong + span):not(:has(button)) > strong {
+.admin-section--tiles
+  .list-card:has(> strong + span):not(:has(button))
+  > strong {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--muted);
 }
 
-.admin-section--tiles .list-card:has(> strong + span):not(:has(button)) > span {
-  font-size: 14px;
-  font-weight: 600;
+.admin-section--tiles
+  .list-card:has(> strong + span):not(:has(button))
+  > span {
+  font-size: 15px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
   color: var(--ink-strong);
-  line-height: 1.4;
+  line-height: 1.35;
+}
+
+.admin-section .list-card > .form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 14px;
+  flex: none;
 }
 
 .admin-section .list-card:has(.form-grid) {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
+  gap: 14px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
 }
 
 .admin-section .list-card--alert {
@@ -3307,33 +3588,35 @@ a.attachment-link:hover {
 .admin-metric-grid,
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 12px;
 }
 
 .metric {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 14px;
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
 .metric span {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
 .metric strong {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--ink-strong);
   overflow-wrap: anywhere;
+  line-height: 1.15;
 }
 
 .queue-summary-grid {
@@ -3373,7 +3656,7 @@ a.attachment-link:hover {
 }
 
 .field-unit-label {
-  padding: 0 10px;
+  padding: 0 11px;
   min-height: 44px;
   display: inline-grid;
   place-items: center;
@@ -3439,15 +3722,20 @@ a.attachment-link:hover {
 
 .catalog-tabs button {
   min-height: 40px;
-  background: var(--panel);
-  border-color: var(--line);
+  background: var(--surface-subtle);
+  border-color: transparent;
   color: var(--muted);
 }
 
+.catalog-tabs button:hover:not(:disabled):not(.active) {
+  background: var(--surface-hover);
+  color: var(--ink-strong);
+}
+
 .catalog-tabs button.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-hover);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
 }
 
@@ -3457,17 +3745,36 @@ a.attachment-link:hover {
   gap: 8px;
 }
 
+.admin-command-row > button {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.admin-command-row > button:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
 .admin-pricing-visibility,
 .pricing-visibility {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 14px;
+  border-radius: var(--radius-xl);
+  padding: 18px 22px;
+}
+
+.admin-pricing-visibility p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .admin-switch {
@@ -3481,7 +3788,7 @@ a.attachment-link:hover {
 .admin-manager {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -3494,66 +3801,190 @@ a.attachment-link:hover {
 }
 
 .admin-search {
+  position: relative;
   display: flex;
+  align-items: center;
   flex: 1 1 260px;
   gap: 8px;
   min-width: 0;
 }
 
-.admin-search input {
+.admin-search > svg {
+  position: absolute;
+  left: 13px;
+  color: var(--subtle);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.admin-search
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
   flex: 1;
   min-width: 0;
+  padding-left: 40px;
+}
+
+.admin-search button[type="submit"] {
+  flex-shrink: 0;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.admin-search button[type="submit"]:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .admin-record-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
+  border-top: 1px solid var(--line);
 }
 
 .admin-record {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 16px 4px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
+}
+
+.admin-record:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
 }
 
 .admin-record-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .admin-record-title {
-  font-size: 14.5px;
-  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 220px;
   color: var(--ink-strong);
   overflow-wrap: anywhere;
 }
 
-.admin-record-meta {
+.admin-record-title > svg {
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--surface-tint);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.admin-record-title > div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-record-title strong {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-strong);
+  line-height: 1.3;
+}
+
+.admin-record-title span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.admin-record-title code {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--field-bg);
+  color: var(--subtle);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.admin-record-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 10px 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-tint);
+  border: 1px solid #ece9e3;
   font-size: 12.5px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
+.admin-record-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-record-meta dt {
+  font-size: 11.5px;
+  color: var(--subtle);
+  line-height: 1.3;
+}
+
+.admin-record-meta dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-strong);
+  line-height: 1.35;
+}
+
+.admin-record-meta code {
+  font-size: 12px;
+  color: var(--ink);
+}
+
 .admin-record-details {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
-  gap: 8px 14px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
+}
+
+.admin-record-details summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--accent-hover);
+  width: fit-content;
+}
+
+.admin-record-details code {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
 }
 
 .admin-record-actions {
@@ -3561,16 +3992,32 @@ a.attachment-link:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
 }
 
 .admin-plan-editor {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+  border: 1px solid var(--line);
+}
+
+.admin-plan-editor .button-row {
+  grid-column: 1 / -1;
+}
+
+.admin-plan-editor button[type="submit"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.admin-plan-editor button[type="submit"]:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .admin-pagination {
@@ -3579,24 +4026,26 @@ a.attachment-link:hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
   font-size: 13px;
   color: var(--muted);
 }
 
 .admin-empty {
   margin: 0;
-  padding: 20px;
+  padding: 24px;
   text-align: center;
-  background: var(--panel);
+  background: var(--surface-tint);
   border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   color: var(--muted);
   font-size: 13.5px;
 }
 
 .admin-feedback {
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px 13px;
   border-radius: var(--radius-md);
   background: var(--success-bg);
   border: 1px solid var(--success-border);
@@ -3610,11 +4059,23 @@ a.attachment-link:hover {
   color: var(--danger);
 }
 
+.admin-audit-section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
 .admin-table-scroll {
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--panel);
 }
 
@@ -3626,14 +4087,14 @@ a.attachment-link:hover {
 
 .admin-audit-table th,
 .admin-audit-table td {
-  padding: 10px 12px;
+  padding: 11px 14px;
   text-align: left;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid #ece9e3;
   vertical-align: top;
 }
 
 .admin-audit-table th {
-  background: var(--surface-subtle);
+  background: var(--surface-tint);
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
@@ -3645,7 +4106,7 @@ a.attachment-link:hover {
 }
 
 .admin-audit-table tbody tr:hover {
-  background: var(--bg);
+  background: var(--surface-tint);
 }
 
 .admin-identifier summary {
@@ -3660,12 +4121,12 @@ a.attachment-link:hover {
   margin-top: 4px;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--field-bg);
   font-size: 11.5px;
   overflow-wrap: anywhere;
 }
 
-/* AdminSelect Portal Dropdown */
+/* AdminSelect Portal Dropdown — Relume popover style */
 .admin-select {
   position: relative;
   min-width: 0;
@@ -3681,7 +4142,6 @@ a.attachment-link:hover {
   background: var(--field-bg);
   border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
-  box-shadow: var(--field-shadow);
   color: var(--ink);
   font-weight: 500;
 }
@@ -3694,15 +4154,15 @@ a.attachment-link:hover {
 
 .admin-select-trigger:hover:not(:disabled) {
   border-color: var(--field-border-hover);
-  background: var(--panel);
+  background: #edeae4;
 }
 
 .admin-select-menu {
   position: fixed;
   z-index: 90;
   background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  border-radius: 10px;
   box-shadow: var(--shadow-lg);
   padding: 4px;
   overflow-y: auto;
@@ -3713,7 +4173,7 @@ a.attachment-link:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
   font-size: 13.5px;
   color: var(--ink);
@@ -3722,7 +4182,7 @@ a.attachment-link:hover {
 
 .admin-select-option--active,
 .admin-select-option:hover {
-  background: var(--surface-subtle);
+  background: var(--field-bg);
 }
 
 .admin-select-option[aria-selected="true"] {
@@ -3741,6 +4201,7 @@ a.attachment-link:hover {
   .admin-console {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto auto 1fr;
+    gap: 14px;
   }
 
   .admin-panel .admin-nav-toggle {
@@ -3753,6 +4214,10 @@ a.attachment-link:hover {
     grid-column: 1;
     grid-row: 2;
     position: static;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 6px;
   }
 
   .admin-console:not(.admin-console--menu-open) .admin-tabs {
@@ -3777,7 +4242,7 @@ a.attachment-link:hover {
 @media (max-width: 980px) {
   .landing-hero {
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+    gap: 32px;
   }
 
   .landing-strip,
@@ -3842,7 +4307,7 @@ a.attachment-link:hover {
     gap: 2px;
     padding: 10px 12px;
     border-radius: var(--radius-md);
-    background: var(--bg);
+    background: var(--panel);
     border: 1px solid var(--line);
   }
 
@@ -3857,7 +4322,7 @@ a.attachment-link:hover {
   }
 
   .workspace {
-    padding: 16px;
+    padding: 18px 16px 36px;
   }
 
   .content-grid {
@@ -3868,7 +4333,7 @@ a.attachment-link:hover {
 @media (max-width: 680px) {
   .landing-page {
     padding: 0 16px 48px;
-    gap: 40px;
+    gap: 44px;
   }
 
   .landing-nav {
@@ -3888,6 +4353,10 @@ a.attachment-link:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .landing-cta-band {
+    padding: 28px 22px;
+  }
+
   .pickup-entry-row,
   .share-password-row {
     flex-direction: column;
@@ -3897,13 +4366,17 @@ a.attachment-link:hover {
   .auth-panel,
   .auth-product-panel,
   .panel,
-  .composer,
-  .admin-panel {
-    padding: 16px;
+  .composer {
+    padding: 18px 16px;
   }
 
-  .admin-section {
-    padding: 14px;
+  .panel.admin-panel {
+    padding: 0;
+  }
+
+  .admin-section,
+  .admin-audit-section {
+    padding: 16px;
   }
 
   .admin-section .list-card {
