@@ -937,8 +937,15 @@ Browser checks still cover geometry, focus and actions; SSR is not browser proof
   and handlers (`onUnlock`, `onLogin`, `onPasswordChange`) in `web/src/App.tsx`.
 - API fields: `ProviderStatus.scanner` and `RuntimePanel.worker` (`WorkerStatus`)
   in `web/src/api.ts`.
-- Visual tokens: Swiss Precision light utility palette in `web/src/styles.css`
-  (`--bg`, `--panel`, `--ink`, `--brand-teal: #2563eb`, semantic status colors).
+- Visual tokens: Relume Editorial Studio light palette in `web/src/styles.css`
+  (`--bg: #f1efea`, `--panel: #ffffff`, `--ink: #161616`, `--primary: #161616`,
+  `--accent`/`--brand-teal: #6248ff`, warm-stone recessed inputs `--field-bg: #f4f2ee`,
+  and restrained coral-to-violet gradient `--relume-gradient` on brand rim and Pro tier).
+- CSS specificity guard: keep `.list-card > div:not(.form-grid):not(.button-row)` scoped
+  so admin `.form-grid` containers retain multi-column CSS Grid layout, and keep
+  `.admin-search input:not([type="checkbox"]):not([type="radio"]):not([type="file"])`
+  at least as specific as the global input rule so leading search icons never overlap
+  input placeholders.
 
 ### 3. Contracts
 
