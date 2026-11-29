@@ -11317,8 +11317,8 @@ function AuthScreen({
         ) : null}
 
         {message ? <p className="status-line">{message}</p> : null}
-        <PublicFooter locale={locale} />
       </section>
+      <PublicFooter compact locale={locale} />
     </main>
   );
 }
@@ -11606,8 +11606,8 @@ function PublicShareScreen({
             {message ? <p className="status-line">{message}</p> : null}
           </section>
         ) : null}
-        <PublicFooter locale={locale} />
       </section>
+      <PublicFooter compact locale={locale} />
     </main>
   );
 }

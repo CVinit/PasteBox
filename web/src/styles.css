@@ -1040,22 +1040,59 @@ input[type="checkbox"] {
 }
 
 .guest-share-result {
-  background: var(--surface-tint);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 16px;
   display: flex;
-  flex-direction: column;
-  gap: 14px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.guest-share-result input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.guest-share-result button {
+  flex-shrink: 0;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+
+.guest-share-result button:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .guest-share-block {
+  padding: 18px 20px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: stretch;
+  gap: 12px;
 }
 
-.guest-share-block span {
+.guest-share-block > .guest-status:has(+ .guest-share-result) {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-strong);
+  margin-top: 2px;
+}
+
+.guest-share-block > .connection-badge,
+.guest-share-block > button {
+  align-self: flex-start;
+}
+
+.guest-share-block span:not(.connection-badge):not(.connection-dot) {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
@@ -1651,6 +1688,26 @@ input[type="checkbox"] {
   text-decoration-color: var(--ink-strong);
 }
 
+.public-footer.compact {
+  margin-top: 0;
+  padding-top: 20px;
+  gap: 14px;
+}
+
+.public-footer.compact nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.public-footer.compact .usage-boundary {
+  font-size: 12px;
+  color: var(--subtle);
+}
+
+.public-footer.compact .public-footer-group a {
+  font-size: 12.5px;
+}
+
 /* ==========================================================================
    Auth Pages (/login, /register, /password-reset) — Relume Clean Auth Sheet
    ========================================================================== */
@@ -1669,6 +1726,12 @@ input[type="checkbox"] {
   grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
   gap: 28px;
   align-items: stretch;
+  align-content: center;
+}
+
+.product-auth-screen > .public-footer {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
 .auth-product-panel {
@@ -1870,14 +1933,24 @@ input[type="checkbox"] {
    ========================================================================== */
 
 .public-share-screen {
-  padding: 32px 20px 56px;
-  align-items: start;
+  padding: 40px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 28px;
 }
 
 .public-share-panel {
+  width: 100%;
   max-width: 720px;
-  padding: 28px;
+  padding: 28px 30px;
   gap: 22px;
+}
+
+.public-share-screen > .public-footer {
+  width: 100%;
+  max-width: 720px;
 }
 
 .public-share-header {
@@ -1890,8 +1963,8 @@ input[type="checkbox"] {
 }
 
 .public-share-home {
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 13px;
   font-size: 13px;
 }
 
@@ -1969,20 +2042,31 @@ input[type="checkbox"] {
 .shared-document {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
+  min-width: 0;
 }
 
 .shared-document .section-heading {
-  padding-bottom: 12px;
+  align-items: flex-start;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.shared-document .section-heading > div {
+  min-width: 0;
+  flex: 1 1 240px;
 }
 
 .shared-document h1 {
-  margin: 0 0 6px;
-  font-size: 22px;
+  margin: 0 0 10px;
+  font-size: clamp(20px, 2.6vw, 24px);
   font-weight: 700;
-  letter-spacing: -0.025em;
+  line-height: 1.28;
+  letter-spacing: -0.028em;
   color: var(--ink-strong);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .share-meta-row {
@@ -1992,6 +2076,7 @@ input[type="checkbox"] {
   gap: 8px;
   font-size: 12.5px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .shared-document pre {
@@ -2010,21 +2095,35 @@ input[type="checkbox"] {
 }
 
 .transfer-claim-panel {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
+  background: var(--surface-tint);
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 16px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+.transfer-claim-panel:has(button) {
+  background: #f6f4ff;
+  border-color: #d8ceff;
+}
+
 .transfer-claim-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+}
+
+.transfer-claim-head svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.transfer-claim-panel:has(button) .transfer-claim-head svg {
+  color: var(--accent);
 }
 
 .transfer-claim-head strong {
@@ -2034,20 +2133,26 @@ input[type="checkbox"] {
 }
 
 .transfer-claim-head span {
-  font-size: 13px;
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
 .transfer-claim-panel button {
-  background: var(--primary);
-  border-color: var(--primary);
+  align-self: flex-start;
+  min-height: 42px;
+  padding: 9px 18px;
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--primary-ink);
   font-weight: 600;
 }
 
 .transfer-claim-panel button:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .transfer-file-list {
@@ -2063,17 +2168,24 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--surface-tint);
   font-size: 13.5px;
+  min-width: 0;
+}
+
+.transfer-file-list li svg {
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 .transfer-file-list li span:nth-of-type(1) {
   flex: 1;
   min-width: 0;
   font-weight: 500;
+  color: var(--ink-strong);
   overflow-wrap: anywhere;
 }
 
@@ -2081,6 +2193,7 @@ input[type="checkbox"] {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
+  flex-shrink: 0;
 }
 
 .share-preview {
@@ -3270,9 +3383,18 @@ a.attachment-link:hover {
 
 .send-status {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+  border: 1px solid var(--line);
+}
+
+.send-status > .connection-badge,
+.send-status > button {
+  align-self: flex-start;
 }
 
 .plan-grid {
@@ -4358,8 +4480,19 @@ a.attachment-link:hover {
   }
 
   .pickup-entry-row,
-  .share-password-row {
+  .share-password-row,
+  .guest-share-result {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .public-share-screen {
+    padding: 24px 16px 40px;
+    gap: 20px;
+  }
+
+  .public-footer.compact nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .public-share-panel,
