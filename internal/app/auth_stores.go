@@ -40,6 +40,10 @@ type PagedUserStore interface {
 	ListUsersPage(ctx context.Context, limit int, offset int) ([]User, error)
 }
 
+type ScheduledDeletionUserStore interface {
+	ListUsersDueForDeletion(ctx context.Context, now time.Time, limit int) ([]User, error)
+}
+
 type SessionStore interface {
 	CreateSession(ctx context.Context, session Session) error
 	SessionByID(ctx context.Context, id string) (Session, error)

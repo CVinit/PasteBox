@@ -276,6 +276,12 @@ func (s *Service) cleanupPasteLocked(ctx context.Context, paste *Paste, now time
 		if att == nil {
 			continue
 		}
+		if att.Status == "active" {
+			att.Status = "pending_delete"
+			if err := s.updateAttachmentLocked(ctx, att); err != nil {
+				return 0, 0, 0, err
+			}
+		}
 		if att.Status == "pending_delete" {
 			previousAttachment := *att
 			previousAttachment.Content = append([]byte(nil), att.Content...)

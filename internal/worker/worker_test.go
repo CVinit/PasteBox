@@ -383,6 +383,8 @@ func TestRunnerMarksMailFailedAfterMaxAttempts(t *testing.T) {
 type fakeCleanupService struct {
 	cleanupCalls        int
 	billingCalls        int
+	scheduledDeletions  int
+	scheduledDeleted    int
 	scanCalls           int
 	scannedAttachmentID string
 	scanContext         context.Context
@@ -391,6 +393,14 @@ type fakeCleanupService struct {
 	burnSweepCalls      int
 	burnDestroyed       int
 	burnSweepErr        error
+}
+
+func (s *fakeCleanupService) RunScheduledAccountDeletionsWithContext(_ context.Context) (int, error) {
+	s.scheduledDeletions++
+	if s.err != nil {
+		return 0, s.err
+	}
+	return s.scheduledDeleted, nil
 }
 
 func (s *fakeCleanupService) RunTransferBurnSweepWithContext(_ context.Context) (int, error) {
@@ -541,4 +551,108 @@ func TestRunnerLogsScanFailureDetailsAtInfoLevel(t *testing.T) {
 	if !strings.Contains(logged, "worker job retry scheduled") || !strings.Contains(logged, "connect clamav: connection refused") || !strings.Contains(logged, "att_scan_fail") {
 		t.Fatalf("expected scan failure warning log with error details, got %q", logged)
 	}
+}
+
+func TestRunnerRetriesDeadlineExceededAndReleasesShutdownCanceledJobs(t *testing.T) {
+	now := time.Date(2026, 12, 6, 1, 0, 0, 0, time.UTC)
+	timeoutJobs := &fakeJobStore{runnable: []postgres.JobRecord{{
+		ID:        "job_scan_timeout",
+		Kind:      "scan",
+		TargetID:  "att_timeout",
+		Status:    "pending",
+		Attempts:  0,
+		RunAfter:  now.Add(-time.Minute),
+		CreatedAt: now.Add(-time.Minute),
+		UpdatedAt: now.Add(-time.Minute),
+	}}}
+	timeoutRunner := NewRunner(timeoutJobs, &fakeCleanupService{scanErr: context.DeadlineExceeded}, Config{
+		Now:         func() time.Time { return now },
+		MaxAttempts: 5,
+		Logger:      slog.Default(),
+		Scanner:     fakeScanner{},
+	})
+	summary, err := timeoutRunner.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("run once on timeout: %v", err)
+	}
+	if summary.Retried != 1 || summary.Failed != 0 {
+		t.Fatalf("expected timeout to schedule retry instead of permanent failure, got %#v", summary)
+	}
+	if len(timeoutJobs.updated) != 1 || timeoutJobs.updated[0].Status != "pending" || timeoutJobs.updated[0].Attempts != 1 {
+		t.Fatalf("expected pending retry update after timeout, got %#v", timeoutJobs.updated)
+	}
+
+	// Shutdown cancellation returns an in-flight job to pending without marking it permanently failed.
+	shutdownCtx, cancel := context.WithCancel(context.Background())
+	shutdownJobs := &fakeJobStore{runnable: []postgres.JobRecord{{
+		ID:        "job_shutdown",
+		Kind:      "scan",
+		TargetID:  "att_shutdown",
+		Status:    "pending",
+		Attempts:  0,
+		RunAfter:  now.Add(-time.Minute),
+		CreatedAt: now.Add(-time.Minute),
+		UpdatedAt: now.Add(-time.Minute),
+	}}}
+	cancelService := &cancelingScanService{cancel: cancel}
+	shutdownRunner := NewRunner(shutdownJobs, cancelService, Config{
+		Now:         func() time.Time { return now },
+		MaxAttempts: 5,
+		Logger:      slog.Default(),
+		Scanner:     fakeScanner{},
+	})
+	shutdownSummary, err := shutdownRunner.RunOnce(shutdownCtx)
+	if err != nil {
+		t.Fatalf("run once on shutdown: %v", err)
+	}
+	if shutdownSummary.Failed != 0 {
+		t.Fatalf("expected zero permanent failures on graceful shutdown, got %#v", shutdownSummary)
+	}
+	if len(shutdownJobs.updated) != 1 || shutdownJobs.updated[0].Status != "pending" || shutdownJobs.updated[0].Attempts != 0 {
+		t.Fatalf("expected interrupted job returned to pending with attempts preserved, got %#v", shutdownJobs.updated)
+	}
+}
+
+func TestRunnerExecutesScheduledMaintenanceOnInterval(t *testing.T) {
+	now := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
+	svc := &fakeCleanupService{scheduledDeleted: 1}
+	runner := NewRunner(&fakeJobStore{}, svc, Config{
+		Now:                 func() time.Time { return now },
+		MaintenanceInterval: 5 * time.Minute,
+		Logger:              slog.Default(),
+	})
+
+	first, err := runner.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	if first.AccountsDeleted != 1 || svc.scheduledDeletions != 1 || svc.cleanupCalls != 1 || svc.billingCalls != 1 {
+		t.Fatalf("expected initial scheduled maintenance sweep, got summary=%#v svc=%#v", first, svc)
+	}
+
+	now = now.Add(2 * time.Minute)
+	if _, err := runner.RunOnce(context.Background()); err != nil {
+		t.Fatalf("second run before interval: %v", err)
+	}
+	if svc.scheduledDeletions != 1 || svc.cleanupCalls != 1 || svc.billingCalls != 1 {
+		t.Fatalf("expected maintenance to wait for interval, got %#v", svc)
+	}
+
+	now = now.Add(3 * time.Minute)
+	if _, err := runner.RunOnce(context.Background()); err != nil {
+		t.Fatalf("third run at interval: %v", err)
+	}
+	if svc.scheduledDeletions != 2 || svc.cleanupCalls != 2 || svc.billingCalls != 2 {
+		t.Fatalf("expected maintenance to run again after interval, got %#v", svc)
+	}
+}
+
+type cancelingScanService struct {
+	fakeCleanupService
+	cancel context.CancelFunc
+}
+
+func (s *cancelingScanService) RunAttachmentScanWithContext(_ context.Context, _ app.Scanner, _ string) error {
+	s.cancel()
+	return context.Canceled
 }

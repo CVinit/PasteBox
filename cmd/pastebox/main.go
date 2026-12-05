@@ -1214,12 +1214,13 @@ func runWorker(args []string, stdout io.Writer, stderr io.Writer) int {
 	}
 
 	runner := worker.NewRunnerWithMail(postgres.NewJobStore(pool), postgres.NewMailStore(pool), mailSender, service, worker.Config{
-		BatchSize:    *batchSize,
-		PollInterval: *pollInterval,
-		Logger:       logger,
-		Scanner:      scan,
-		WorkerID:     workerID,
-		Heartbeats:   postgres.NewWorkerHeartbeatStore(pool),
+		BatchSize:           *batchSize,
+		PollInterval:        *pollInterval,
+		MaintenanceInterval: 5 * time.Minute,
+		Logger:              logger,
+		Scanner:             scan,
+		WorkerID:            workerID,
+		Heartbeats:          postgres.NewWorkerHeartbeatStore(pool),
 	})
 
 	if *once {

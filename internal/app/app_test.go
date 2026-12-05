@@ -5226,3 +5226,40 @@ func (s *memoryAuthStores) DeleteOAuthIdentity(_ context.Context, userID string,
 	}
 	return ErrStoreNotFound
 }
+
+func TestAccountDeletionMarksAttachmentsPendingDeleteAndScheduledSweepDeletesDueAccounts(t *testing.T) {
+	now := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	svc := newTestService(t, &now)
+	auth := registerTestUser(t, svc, "delete-sweep@example.com")
+	paste := createTestPaste(t, svc, auth.User.ID, PasteInput{
+		Title:            "Attachment To Clean",
+		Text:             "body",
+		ExpiresInSeconds: 24 * 3600,
+	})
+	att := addTestAttachment(t, svc, auth.User.ID, paste.ID, "secret.bin", []byte("secret-bytes"))
+
+	if _, err := svc.RequestAccountDeletionWithContext(context.Background(), auth.User.ID); err != nil {
+		t.Fatalf("request account deletion: %v", err)
+	}
+	// Before 7 days, scheduled sweep does not delete the account.
+	now = now.Add(6 * 24 * time.Hour)
+	if deleted, err := svc.RunScheduledAccountDeletionsWithContext(context.Background()); err != nil || deleted != 0 {
+		t.Fatalf("expected 0 deletions before 7d grace window, got count=%d err=%v", deleted, err)
+	}
+
+	// Past 7 days, scheduled sweep deletes the account and marks its attachments pending_delete.
+	now = now.Add(25 * time.Hour)
+	if deleted, err := svc.RunScheduledAccountDeletionsWithContext(context.Background()); err != nil || deleted != 1 {
+		t.Fatalf("expected 1 scheduled deletion after 7d window, got count=%d err=%v", deleted, err)
+	}
+	cleanupSummary, err := svc.RunCleanupWithContext(context.Background(), "")
+	if err != nil {
+		t.Fatalf("run cleanup after scheduled account deletion: %v", err)
+	}
+	if cleanupSummary["deletedAttachments"] != 1 || cleanupSummary["deletedPastes"] != 1 {
+		t.Fatalf("expected attachment and paste to be physically cleaned up, got %#v", cleanupSummary)
+	}
+	if storedAtt := svc.attachmentsByID[att.ID]; storedAtt == nil || storedAtt.Status != "deleted" {
+		t.Fatalf("expected attachment status deleted, got %#v", storedAtt)
+	}
+}

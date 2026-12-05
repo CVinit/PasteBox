@@ -41,27 +41,33 @@ type HeartbeatStore interface {
 	RecordWorkerHeartbeat(ctx context.Context, workerID string, seenAt time.Time) error
 }
 
+type ScheduledAccountDeletionService interface {
+	RunScheduledAccountDeletionsWithContext(ctx context.Context) (int, error)
+}
+
 type Config struct {
-	BatchSize     int
-	MaxAttempts   int
-	PollInterval  time.Duration
-	LeaseDuration time.Duration
-	Now           func() time.Time
-	Logger        *slog.Logger
-	Scanner       app.Scanner
-	WorkerID      string
-	Heartbeats    HeartbeatStore
+	BatchSize           int
+	MaxAttempts         int
+	PollInterval        time.Duration
+	LeaseDuration       time.Duration
+	MaintenanceInterval time.Duration
+	Now                 func() time.Time
+	Logger              *slog.Logger
+	Scanner             app.Scanner
+	WorkerID            string
+	Heartbeats          HeartbeatStore
 }
 
 type Summary struct {
-	Seen        int
-	Completed   int
-	Retried     int
-	Failed      int
-	MailSeen    int
-	MailSent    int
-	MailRetried int
-	MailFailed  int
+	Seen            int
+	Completed       int
+	Retried         int
+	Failed          int
+	MailSeen        int
+	MailSent        int
+	MailRetried     int
+	MailFailed      int
+	AccountsDeleted int
 	// Destroyed counts the burn-after-reading sends this run destroyed. A
 	// failure here is reported on the sweep itself, not as a job failure,
 	// because the next poll retries it.
@@ -69,11 +75,12 @@ type Summary struct {
 }
 
 type Runner struct {
-	jobs       JobStore
-	mails      MailStore
-	mailSender MailSender
-	service    Service
-	cfg        Config
+	jobs              JobStore
+	mails             MailStore
+	mailSender        MailSender
+	service           Service
+	cfg               Config
+	nextMaintenanceAt time.Time
 }
 
 func NewRunner(jobs JobStore, service Service, cfg Config) *Runner {
@@ -138,6 +145,7 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 	if err := r.recordHeartbeat(ctx, now); err != nil {
 		return Summary{}, err
 	}
+	lastHeartbeat := now
 	summary := Summary{}
 	// A sweep failure must not stop the worker: the next poll retries it, and
 	// every send it already destroyed stays refused meanwhile.
@@ -145,6 +153,14 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 		r.cfg.Logger.Warn("transfer burn sweep failed", "error", err)
 	} else {
 		summary.Destroyed = destroyed
+	}
+	if r.cfg.MaintenanceInterval > 0 && (r.nextMaintenanceAt.IsZero() || !now.Before(r.nextMaintenanceAt)) {
+		deletedAccounts := r.runScheduledMaintenance(ctx)
+		summary.AccountsDeleted = deletedAccounts
+		r.nextMaintenanceAt = r.cfg.Now().UTC().Add(r.cfg.MaintenanceInterval)
+	}
+	if err := ctx.Err(); err != nil {
+		return summary, nil
 	}
 	workerID := r.workerID()
 	jobs, err := r.jobs.ClaimRunnableJobs(ctx, workerID, r.cfg.BatchSize, now, now.Add(r.cfg.LeaseDuration))
@@ -155,12 +171,29 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 
 	summary.Seen = len(jobs)
 	for _, job := range jobs {
+		if ctx.Err() != nil {
+			_ = r.releaseInterruptedJob(ctx, job)
+			continue
+		}
+		if cur := r.cfg.Now().UTC(); cur.Sub(lastHeartbeat) >= 15*time.Second {
+			if err := r.recordHeartbeat(ctx, cur); err == nil {
+				lastHeartbeat = cur
+			}
+		}
 		r.cfg.Logger.Debug("worker job started", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts)
 		if err := r.handleJob(ctx, job); err != nil {
-			if updateErr := r.markJobFailedOrRetry(ctx, job, err); updateErr != nil {
+			if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+				if releaseErr := r.releaseInterruptedJob(ctx, job); releaseErr != nil {
+					return summary, releaseErr
+				}
+				r.cfg.Logger.Info("worker job interrupted by shutdown; returned to pending", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID)
+				continue
+			}
+			permanent, updateErr := r.markJobFailedOrRetry(ctx, job, err)
+			if updateErr != nil {
 				return summary, updateErr
 			}
-			if job.Attempts+1 >= r.cfg.MaxAttempts || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			if permanent {
 				r.cfg.Logger.Error("worker job failed permanently", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts+1, "error", err)
 				summary.Failed++
 			} else {
@@ -175,8 +208,8 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 		r.cfg.Logger.Debug("worker job completed", "jobId", job.ID, "kind", job.Kind, "targetId", job.TargetID, "attempts", job.Attempts+1)
 		summary.Completed++
 	}
-	if r.mails == nil || r.mailSender == nil {
-		if summary.Seen > 0 {
+	if r.mails == nil || r.mailSender == nil || ctx.Err() != nil {
+		if summary.Seen > 0 && ctx.Err() == nil {
 			if err := r.recordHeartbeat(ctx, r.cfg.Now().UTC()); err != nil {
 				return summary, err
 			}
@@ -191,12 +224,29 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 	r.cfg.Logger.Debug("worker mail polled", "count", len(mails), "batch_size", r.cfg.BatchSize)
 	summary.MailSeen = len(mails)
 	for _, mail := range mails {
+		if ctx.Err() != nil {
+			_ = r.releaseInterruptedMail(ctx, mail)
+			continue
+		}
+		if cur := r.cfg.Now().UTC(); cur.Sub(lastHeartbeat) >= 15*time.Second {
+			if err := r.recordHeartbeat(ctx, cur); err == nil {
+				lastHeartbeat = cur
+			}
+		}
 		r.cfg.Logger.Debug("worker mail started", "mailId", mail.ID, "attempts", mail.Attempts)
 		if err := r.mailSender.Send(ctx, mail.To, mail.Subject, mail.Body); err != nil {
-			if updateErr := r.markMailFailedOrRetry(ctx, mail, err); updateErr != nil {
+			if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+				if releaseErr := r.releaseInterruptedMail(ctx, mail); releaseErr != nil {
+					return summary, releaseErr
+				}
+				r.cfg.Logger.Info("worker mail interrupted by shutdown; returned to queued", "mailId", mail.ID)
+				continue
+			}
+			permanent, updateErr := r.markMailFailedOrRetry(ctx, mail, err)
+			if updateErr != nil {
 				return summary, updateErr
 			}
-			if mail.Attempts+1 >= r.cfg.MaxAttempts || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			if permanent {
 				r.cfg.Logger.Error("worker mail failed permanently", "mailId", mail.ID, "attempts", mail.Attempts+1, "error", err)
 				summary.MailFailed++
 			} else {
@@ -211,12 +261,35 @@ func (r *Runner) RunOnce(ctx context.Context) (Summary, error) {
 		r.cfg.Logger.Debug("worker mail sent", "mailId", mail.ID, "attempts", mail.Attempts+1)
 		summary.MailSent++
 	}
-	if summary.Seen > 0 || summary.MailSeen > 0 {
+	if (summary.Seen > 0 || summary.MailSeen > 0) && ctx.Err() == nil {
 		if err := r.recordHeartbeat(ctx, r.cfg.Now().UTC()); err != nil {
 			return summary, err
 		}
 	}
 	return summary, nil
+}
+
+func (r *Runner) runScheduledMaintenance(ctx context.Context) int {
+	if r.service == nil || ctx.Err() != nil {
+		return 0
+	}
+	deletedAccounts := 0
+	if accountSvc, ok := r.service.(ScheduledAccountDeletionService); ok {
+		deleted, err := accountSvc.RunScheduledAccountDeletionsWithContext(ctx)
+		if err != nil {
+			r.cfg.Logger.Warn("scheduled account deletion sweep failed", "error", err)
+		} else if deleted > 0 {
+			deletedAccounts = deleted
+			r.cfg.Logger.Info("scheduled account deletions executed", "count", deleted)
+		}
+	}
+	if _, err := r.service.RunCleanupWithContext(ctx, ""); err != nil {
+		r.cfg.Logger.Warn("scheduled cleanup sweep failed", "error", err)
+	}
+	if _, err := r.service.RunBillingReconciliationWithContext(ctx, ""); err != nil {
+		r.cfg.Logger.Warn("scheduled billing reconciliation failed", "error", err)
+	}
+	return deletedAccounts
 }
 
 func (r *Runner) recordHeartbeat(ctx context.Context, now time.Time) error {
@@ -290,12 +363,13 @@ func (r *Runner) markJobCompleted(ctx context.Context, job postgres.JobRecord) e
 	return nil
 }
 
-func (r *Runner) markJobFailedOrRetry(ctx context.Context, job postgres.JobRecord, cause error) error {
+func (r *Runner) markJobFailedOrRetry(ctx context.Context, job postgres.JobRecord, cause error) (bool, error) {
 	now := r.cfg.Now().UTC()
 	job.Attempts++
 	job.LastError = errorString(cause)
 	job.UpdatedAt = now
-	if job.Attempts >= r.cfg.MaxAttempts || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	permanent := job.Attempts >= r.cfg.MaxAttempts
+	if permanent {
 		job.Status = "failed"
 		job.RunAfter = now
 	} else {
@@ -303,7 +377,20 @@ func (r *Runner) markJobFailedOrRetry(ctx context.Context, job postgres.JobRecor
 		job.RunAfter = now.Add(retryBackoff(job.Attempts))
 	}
 	if err := r.jobs.UpdateJob(ctx, job); err != nil {
-		return fmt.Errorf("mark job failed %s: %w", job.ID, err)
+		return permanent, fmt.Errorf("mark job failed %s: %w", job.ID, err)
+	}
+	return permanent, nil
+}
+
+func (r *Runner) releaseInterruptedJob(ctx context.Context, job postgres.JobRecord) error {
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	now := r.cfg.Now().UTC()
+	job.Status = "pending"
+	job.RunAfter = now
+	job.UpdatedAt = now
+	if err := r.jobs.UpdateJob(releaseCtx, job); err != nil {
+		return fmt.Errorf("release interrupted job %s: %w", job.ID, err)
 	}
 	return nil
 }
@@ -321,12 +408,13 @@ func (r *Runner) markMailSent(ctx context.Context, mail postgres.MailRecord) err
 	return nil
 }
 
-func (r *Runner) markMailFailedOrRetry(ctx context.Context, mail postgres.MailRecord, cause error) error {
+func (r *Runner) markMailFailedOrRetry(ctx context.Context, mail postgres.MailRecord, cause error) (bool, error) {
 	now := r.cfg.Now().UTC()
 	mail.Attempts++
 	mail.LastError = errorString(cause)
 	mail.SentAt = nil
-	if mail.Attempts >= r.cfg.MaxAttempts || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	permanent := mail.Attempts >= r.cfg.MaxAttempts
+	if permanent {
 		mail.Status = "failed"
 		mail.RunAfter = now
 	} else {
@@ -334,7 +422,20 @@ func (r *Runner) markMailFailedOrRetry(ctx context.Context, mail postgres.MailRe
 		mail.RunAfter = now.Add(retryBackoff(mail.Attempts))
 	}
 	if err := r.mails.UpdateMail(ctx, mail); err != nil {
-		return fmt.Errorf("mark mail failed %s: %w", mail.ID, err)
+		return permanent, fmt.Errorf("mark mail failed %s: %w", mail.ID, err)
+	}
+	return permanent, nil
+}
+
+func (r *Runner) releaseInterruptedMail(ctx context.Context, mail postgres.MailRecord) error {
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	now := r.cfg.Now().UTC()
+	mail.Status = "queued"
+	mail.RunAfter = now
+	mail.SentAt = nil
+	if err := r.mails.UpdateMail(releaseCtx, mail); err != nil {
+		return fmt.Errorf("release interrupted mail %s: %w", mail.ID, err)
 	}
 	return nil
 }

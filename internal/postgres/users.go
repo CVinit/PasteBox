@@ -152,6 +152,53 @@ func (s *UserStore) ListUsersPage(ctx context.Context, limit int, offset int) ([
 	return s.SearchUsersPage(ctx, "", limit, offset)
 }
 
+func (s *UserStore) ListUsersDueForDeletion(ctx context.Context, now time.Time, limit int) ([]app.User, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT
+	id,
+	email,
+	display_name,
+	language,
+	password_hash,
+	role,
+	email_verified,
+	plan_id,
+	plan_expires_at,
+	frozen,
+	created_at,
+	updated_at,
+	delete_requested_at,
+	delete_scheduled_at,
+	deleted_at
+FROM users
+WHERE deleted_at IS NULL
+  AND delete_scheduled_at IS NOT NULL
+  AND delete_scheduled_at <= $1
+ORDER BY delete_scheduled_at ASC, id ASC
+LIMIT $2
+`, now.UTC(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("query users due for deletion: %w", err)
+	}
+	defer rows.Close()
+
+	users := []app.User{}
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read users due for deletion: %w", err)
+	}
+	return users, nil
+}
+
 func (s *UserStore) SearchUsersPage(ctx context.Context, query string, limit int, offset int) ([]app.User, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT

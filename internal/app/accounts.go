@@ -102,6 +102,9 @@ func (s *Service) CancelAccountDeletionWithContext(ctx context.Context, userID s
 }
 
 func (s *Service) ExecuteAccountDeletionWithContext(ctx context.Context, userID string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -109,37 +112,59 @@ func (s *Service) ExecuteAccountDeletionWithContext(ctx context.Context, userID 
 	if err != nil {
 		return err
 	}
-	if err := s.refreshUserContentLocked(ctx, userID); err != nil {
+	return s.executeAccountDeletionForUserLocked(ctx, user)
+}
+
+func (s *Service) executeAccountDeletionForUserLocked(ctx context.Context, user *User) error {
+	if err := s.refreshUserContentLocked(ctx, user.ID); err != nil {
 		return err
 	}
 	now := s.now().UTC()
 	user.DeletedAt = &now
 	user.Frozen = true
-	user.DeleteRequestedAt = &now
-	user.DeleteScheduledAt = &now
+	if user.DeleteRequestedAt == nil {
+		user.DeleteRequestedAt = &now
+	}
+	if user.DeleteScheduledAt == nil || user.DeleteScheduledAt.After(now) {
+		user.DeleteScheduledAt = &now
+	}
 	if err := s.updateUserLocked(ctx, user); err != nil {
 		return err
 	}
-	pasteCount := 0
-	for _, paste := range s.pastesByID {
+	pasteIDs := make([]string, 0)
+	for id, paste := range s.pastesByID {
 		if paste.UserID == user.ID && paste.Status == "active" {
-			paste.Status = "pending_delete"
-			paste.UpdatedAt = now
-			if err := s.updatePasteLocked(ctx, paste); err != nil {
-				return err
-			}
-			pasteCount++
+			pasteIDs = append(pasteIDs, id)
+		}
+	}
+	pasteCount := 0
+	for _, pasteID := range pasteIDs {
+		paste := s.pastesByID[pasteID]
+		if paste == nil || paste.Status != "active" {
+			continue
+		}
+		if err := s.discardTransferPasteLocked(ctx, paste, now); err != nil {
+			return err
+		}
+		pasteCount++
+	}
+	shareIDs := make([]string, 0)
+	for id, share := range s.sharesByID {
+		if share.UserID == user.ID && share.RevokedAt == nil {
+			shareIDs = append(shareIDs, id)
 		}
 	}
 	shareCount := 0
-	for _, share := range s.sharesByID {
-		if share.UserID == user.ID && share.RevokedAt == nil {
-			share.RevokedAt = &now
-			if err := s.updateShareLocked(ctx, share); err != nil {
-				return err
-			}
-			shareCount++
+	for _, shareID := range shareIDs {
+		share := s.sharesByID[shareID]
+		if share == nil || share.RevokedAt != nil {
+			continue
 		}
+		share.RevokedAt = &now
+		if err := s.updateShareLocked(ctx, share); err != nil {
+			return err
+		}
+		shareCount++
 	}
 	if err := s.revokeUserSessionsLocked(ctx, user.ID); err != nil {
 		return err
@@ -148,6 +173,84 @@ func (s *Service) ExecuteAccountDeletionWithContext(ctx context.Context, userID 
 		"pasteCount": pasteCount,
 		"shareCount": shareCount,
 	})
+}
+
+func (s *Service) RunScheduledAccountDeletionsWithContext(ctx context.Context) (int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	run := func(runCtx context.Context) (int, error) {
+		const batchLimit = 50
+		now := s.now().UTC()
+		var candidateIDs []string
+		if dueStore, ok := s.auth.Users.(ScheduledDeletionUserStore); ok {
+			dueUsers, err := dueStore.ListUsersDueForDeletion(runCtx, now, batchLimit)
+			if err != nil {
+				return 0, err
+			}
+			for _, u := range dueUsers {
+				candidateIDs = append(candidateIDs, u.ID)
+			}
+		} else if s.auth.Users != nil {
+			allUsers, err := s.auth.Users.ListUsers(runCtx)
+			if err != nil {
+				return 0, err
+			}
+			for _, u := range allUsers {
+				if u.DeletedAt == nil && u.DeleteScheduledAt != nil && !u.DeleteScheduledAt.After(now) {
+					candidateIDs = append(candidateIDs, u.ID)
+					if len(candidateIDs) >= batchLimit {
+						break
+					}
+				}
+			}
+		} else {
+			s.mu.Lock()
+			for _, u := range s.usersByID {
+				if u.DeletedAt == nil && u.DeleteScheduledAt != nil && !u.DeleteScheduledAt.After(now) {
+					candidateIDs = append(candidateIDs, u.ID)
+					if len(candidateIDs) >= batchLimit {
+						break
+					}
+				}
+			}
+			s.mu.Unlock()
+		}
+
+		deleted := 0
+		for _, userID := range candidateIDs {
+			if err := runCtx.Err(); err != nil {
+				return deleted, err
+			}
+			s.mu.Lock()
+			user, err := s.userByIDLocked(runCtx, userID)
+			if err != nil || user == nil || user.DeletedAt != nil || user.DeleteScheduledAt == nil || user.DeleteScheduledAt.After(s.now().UTC()) {
+				s.mu.Unlock()
+				if err != nil && !isStoreNotFound(err) && !isAppStatus(err, http.StatusNotFound) {
+					return deleted, err
+				}
+				continue
+			}
+			err = s.executeAccountDeletionForUserLocked(runCtx, user)
+			s.mu.Unlock()
+			if err != nil {
+				return deleted, err
+			}
+			deleted++
+		}
+		return deleted, nil
+	}
+
+	if coordinator, ok := s.content.Pastes.(CleanupCoordinator); ok {
+		var count int
+		err := coordinator.WithCleanupLock(ctx, func(lockCtx context.Context) error {
+			var err error
+			count, err = run(lockCtx)
+			return err
+		})
+		return count, err
+	}
+	return run(ctx)
 }
 
 func (s *Service) ExportUserWithContext(ctx context.Context, userID string) (map[string]any, error) {
