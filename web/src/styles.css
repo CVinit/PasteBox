@@ -1047,7 +1047,8 @@ input[type="checkbox"] {
   min-width: 0;
 }
 
-.guest-share-result input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+.guest-share-result
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono);
@@ -1136,7 +1137,8 @@ input[type="checkbox"] {
   gap: 14px;
 }
 
-.guest-limit-modal h2 {
+.guest-limit-modal h2,
+.guest-limit-modal h3 {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
@@ -1514,7 +1516,9 @@ input[type="checkbox"] {
   overflow: hidden;
 }
 
+.send-queue-bar > span,
 .send-queue-bar > div {
+  display: block;
   height: 100%;
   background: var(--accent);
   border-radius: inherit;
@@ -3672,9 +3676,7 @@ a.attachment-link:hover {
   color: var(--muted);
 }
 
-.admin-section--tiles
-  .list-card:has(> strong + span):not(:has(button))
-  > span {
+.admin-section--tiles .list-card:has(> strong + span):not(:has(button)) > span {
   font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

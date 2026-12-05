@@ -79,6 +79,7 @@ build-web:
 	$(NPM) run build
 
 sync-static:
+	rm -rf internal/httpserver/static
 	mkdir -p internal/httpserver/static
 	cp -R web/dist/. internal/httpserver/static/
 

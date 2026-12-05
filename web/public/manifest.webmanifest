@@ -4,8 +4,8 @@
   "description": "PasteBox file transfer workspace: send a file, share a link, and pick it up on another device.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f9fafb",
-  "theme_color": "#6366f1",
+  "background_color": "#f1efea",
+  "theme_color": "#6248ff",
   "icons": [
     {
       "src": "/favicon.svg",

@@ -786,3 +786,34 @@ test("public share screen auto-opens passwordless shares, hides raw token input,
   assert.ok(passwordHtml.includes("此分享受密码保护"));
   assert.ok(!passwordHtml.includes('role="alert"'));
 });
+
+test("workspace search bar covers inbox, sends and shared views while fixing progress, turnstile, redemption and oauth surfaces", () => {
+  const source = app.getText();
+  assert.match(
+    source,
+    /const showWorkspaceSearch =\s*view === "inbox" \|\| view === "sends" \|\| view === "shared";/,
+  );
+  const topbar = element("header", "topbar");
+  const conditional = topbar.parent.parent.parent;
+  assert.ok(ts.isConditionalExpression(conditional));
+  assert.equal(conditional.condition.getText(app), "showWorkspaceSearch");
+  assert.equal(conditional.whenFalse.kind, ts.SyntaxKind.NullKeyword);
+  assert.match(source, /view === "inbox" \? \(\s*<label className="select-box">/);
+  assert.match(source, /records=\{filteredSendRecords\}/);
+  assert.match(source, /filteredShares\.map\(/);
+  assert.match(source, /client\.redeemCode\(code\)/);
+  assert.match(source, /unlinkGithub/);
+  assert.match(source, /onToken=\{setGuestTurnstileToken\}/);
+
+  const progressFill = declarationsFor(".send-queue-bar > span", 1440);
+  assert.equal(progressFill.display, "block");
+  assert.equal(progressFill.background, "var(--accent)");
+
+  const activeTab = declarationsFor(".send-mode-tabs button.active", 1440);
+  const dropZone = declarationsFor(".drop-zone", 1440);
+  const settingsGroup = declarationsFor(".send-settings-group", 1440);
+  assert.equal(activeTab.background, "var(--primary)");
+  assert.equal(activeTab.color, "var(--primary-ink)");
+  assert.notEqual(dropZone.background, "var(--panel)");
+  assert.notEqual(settingsGroup.background, "var(--panel)");
+});

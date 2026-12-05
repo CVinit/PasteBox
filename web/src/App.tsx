@@ -857,6 +857,9 @@ const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     logout: "Logout",
     logoutAll: "Logout all",
     search: "Search",
+    clearSearch: "Clear search",
+    noMatchingResults: "No matching records found.",
+    sharesEmpty: "No shared links yet.",
     all: "All",
     text: "Text",
     images: "Images",
@@ -973,7 +976,12 @@ const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     linkedAccounts: "Linked accounts",
     noLinkedAccounts: "No external login providers linked.",
     unlinkGoogle: "Unlink Google",
+    unlinkGithub: "Unlink GitHub",
     oauthUnlinked: "OAuth account unlinked",
+    redeemCodeTitle: "Redeem membership code",
+    redeemCodePlaceholder: "Enter redemption code",
+    redeemCodeAction: "Redeem",
+    redeemCodeSuccess: "Membership code redeemed",
     export: "Export",
     deleteRequest: "Delete request",
     cancelDelete: "Cancel delete",
@@ -1313,6 +1321,9 @@ const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     logout: "退出",
     logoutAll: "退出全部",
     search: "搜索",
+    clearSearch: "清空搜索",
+    noMatchingResults: "没有找到匹配的记录。",
+    sharesEmpty: "暂无分享链接。",
     all: "全部",
     text: "文本",
     images: "图片",
@@ -1427,7 +1438,12 @@ const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     linkedAccounts: "关联账号",
     noLinkedAccounts: "尚未关联外部登录方式。",
     unlinkGoogle: "解除 Google 关联",
+    unlinkGithub: "解除 GitHub 关联",
     oauthUnlinked: "OAuth 账号已解除关联",
+    redeemCodeTitle: "兑换会员码",
+    redeemCodePlaceholder: "输入兑换码",
+    redeemCodeAction: "立即兑换",
+    redeemCodeSuccess: "会员兑换码已生效",
     export: "导出",
     deleteRequest: "申请删除",
     cancelDelete: "取消删除",
@@ -1761,6 +1777,9 @@ const copy: Record<Locale, Record<string, string>> = {
     logout: "登出",
     logoutAll: "登出全部",
     search: "搜尋",
+    clearSearch: "清空搜尋",
+    noMatchingResults: "沒有找到符合的記錄。",
+    sharesEmpty: "尚無分享連結。",
     all: "全部",
     text: "文字",
     images: "圖片",
@@ -1868,7 +1887,12 @@ const copy: Record<Locale, Record<string, string>> = {
     linkedAccounts: "已連結帳號",
     noLinkedAccounts: "尚未連結外部登入方式。",
     unlinkGoogle: "解除 Google 連結",
+    unlinkGithub: "解除 GitHub 連結",
     oauthUnlinked: "OAuth 帳號已解除連結",
+    redeemCodeTitle: "兌換會員碼",
+    redeemCodePlaceholder: "輸入兌換碼",
+    redeemCodeAction: "立即兌換",
+    redeemCodeSuccess: "會員兌換碼已生效",
     export: "匯出",
     deleteRequest: "申請刪除",
     cancelDelete: "取消刪除",
@@ -2163,6 +2187,9 @@ const copy: Record<Locale, Record<string, string>> = {
     logout: "Salir",
     logoutAll: "Salir de todo",
     search: "Buscar",
+    clearSearch: "Limpiar búsqueda",
+    noMatchingResults: "No se encontraron registros coincidentes.",
+    sharesEmpty: "Todavía no hay enlaces compartidos.",
     all: "Todo",
     text: "Texto",
     images: "Imágenes",
@@ -2279,7 +2306,12 @@ const copy: Record<Locale, Record<string, string>> = {
     linkedAccounts: "Cuentas vinculadas",
     noLinkedAccounts: "No hay proveedores externos vinculados.",
     unlinkGoogle: "Desvincular Google",
+    unlinkGithub: "Desvincular GitHub",
     oauthUnlinked: "Cuenta OAuth desvinculada",
+    redeemCodeTitle: "Canjear código de membresía",
+    redeemCodePlaceholder: "Ingresa el código de canje",
+    redeemCodeAction: "Canjear",
+    redeemCodeSuccess: "Código de membresía canjeado",
     export: "Exportar",
     deleteRequest: "Solicitar eliminación",
     cancelDelete: "Cancelar eliminación",
@@ -4072,6 +4104,10 @@ function App() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [tagFilter, setTagFilter] = useState("");
+  const [redeemCodeInput, setRedeemCodeInput] = useState("");
+  useEffect(() => {
+    setQuery("");
+  }, [view]);
   const [draft, setDraft] = useState<Draft>(defaultDraft);
   const [selectedPasteId, setSelectedPasteId] = useState<string>("");
   useEffect(() => {
@@ -4375,6 +4411,44 @@ function App() {
   useEffect(() => {
     setSendRecords(accountStatus.snapshot?.transfers ?? []);
   }, [accountStatus.snapshot]);
+
+  const showWorkspaceSearch =
+    view === "inbox" || view === "sends" || view === "shared";
+  const normalizedWorkspaceQuery = query.trim().toLowerCase();
+  const filteredSendRecords = useMemo(() => {
+    if (!normalizedWorkspaceQuery) return sendRecords;
+    return sendRecords.filter((record) => {
+      const stateText = transferStateLabel(record.state, transferLabels);
+      return [
+        record.title ?? "",
+        record.pickupCode ?? "",
+        record.shareUrl ?? "",
+        record.shareToken ?? "",
+        record.transferId,
+        record.state,
+        stateText,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(normalizedWorkspaceQuery);
+    });
+  }, [normalizedWorkspaceQuery, sendRecords, transferLabels]);
+  const filteredShares = useMemo(() => {
+    if (!normalizedWorkspaceQuery) return shares;
+    const pasteTitles = new Map(pastes.map((paste) => [paste.id, paste.title]));
+    return shares.filter((share) =>
+      [
+        share.url,
+        share.token,
+        share.id,
+        share.pasteId,
+        pasteTitles.get(share.pasteId) ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(normalizedWorkspaceQuery),
+    );
+  }, [normalizedWorkspaceQuery, pastes, shares]);
 
   // draftDirty is the whole protection: a draft that differs from the stored
   // record is never replaced by a remote version without the user asking.
@@ -4687,8 +4761,19 @@ function App() {
 
   useEffect(() => {
     if (publicPage) return;
-    if (user && workspaceRoute) void refreshAuthed();
-  }, [filter, publicPage, query, user]);
+    if (user && workspaceRoute && (view === "inbox" || !query)) {
+      void refreshAuthed();
+    }
+  }, [
+    filter,
+    publicPage,
+    query,
+    refreshAuthed,
+    tagFilter,
+    user,
+    view,
+    workspaceRoute,
+  ]);
 
   useEffect(() => {
     if (!authLink || publicPage) return;
@@ -5328,6 +5413,20 @@ function App() {
     if (updated) setUser(updated);
   }
 
+  async function redeemMembershipCode() {
+    const code = redeemCodeInput.trim();
+    if (!code) return;
+    const updated = await run(
+      () => client.redeemCode(code),
+      t("redeemCodeSuccess"),
+    );
+    if (updated) {
+      setUser(updated);
+      setRedeemCodeInput("");
+      await refreshAuthed();
+    }
+  }
+
   async function runCleanup() {
     await run(() => client.runCleanup(), t("cleanupCompleted"));
     await refreshAuthed();
@@ -5957,6 +6056,28 @@ function App() {
               <Link2 size={18} aria-hidden="true" />
               <span className="nav-label">{t("shares")}</span>
             </button>
+            <section className="notice-card">
+              <KeyRound size={18} aria-hidden="true" />
+              <div className="form-grid">
+                <strong>{t("redeemCodeTitle")}</strong>
+                <div className="button-row">
+                  <input
+                    value={redeemCodeInput}
+                    onChange={(event) => setRedeemCodeInput(event.target.value)}
+                    placeholder={t("redeemCodePlaceholder")}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void redeemMembershipCode()}
+                    disabled={busy || !redeemCodeInput.trim()}
+                  >
+                    {t("redeemCodeAction")}
+                  </button>
+                </div>
+              </div>
+            </section>
             {catalog?.pricingVisible !== false ? (
               <button
                 aria-label={t("billing")}
@@ -6038,45 +6159,46 @@ function App() {
       </aside>
 
       <section className="workspace">
-        <header className="topbar" id="workspace-tools">
-          <label className="search-box">
-            <Search size={18} aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              type="search"
-              placeholder={t("search")}
-            />
-          </label>
-          <label className="select-box">
-            <Filter size={18} aria-hidden="true" />
-            <select
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            >
-              <option value="all">{t("all")}</option>
-              <option value="text">{t("text")}</option>
-              <option value="image">{t("images")}</option>
-              <option value="file">{t("files")}</option>
-              <option value="expiring">{t("expiring")}</option>
-              <option value="shared">{t("shared")}</option>
-              <option value="favorite">{t("favorites")}</option>
-            </select>
-          </label>
-          {tagFilter ? (
-            <button
-              className="status-pill tag-filter-pill"
-              type="button"
-              onClick={() => setTagFilter("")}
-              aria-label={`${t("clearTagFilter")}: ${tagFilter}`}
-            >
-              <Tags size={14} aria-hidden="true" />
-              <span>
-                {t("filteredByTag")}: {tagFilter}
-              </span>
-            </button>
-          ) : null}
-        </header>
+        {showWorkspaceSearch ? (
+          <header className="topbar" id="workspace-tools">
+            <label className="search-box">
+              <Search size={18} aria-hidden="true" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                type="search"
+                placeholder={t("search")}
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="search-clear-button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("clearSearch")}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+            {view === "inbox" ? (
+              <label className="select-box">
+                <Filter size={18} aria-hidden="true" />
+                <select
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                >
+                  <option value="all">{t("all")}</option>
+                  <option value="text">{t("text")}</option>
+                  <option value="image">{t("images")}</option>
+                  <option value="file">{t("files")}</option>
+                  <option value="expiring">{t("expiring")}</option>
+                  <option value="shared">{t("shared")}</option>
+                  <option value="favorite">{t("favorites")}</option>
+                </select>
+              </label>
+            ) : null}
+          </header>
+        ) : null}
 
         {message ? (
           <p className="status-line workspace-feedback" role="status">
@@ -6378,6 +6500,22 @@ function App() {
               </div>
             </section>
 
+            {tagFilter ? (
+              <div className="tag-filter-bar">
+                <button
+                  className="status-pill tag-filter-pill"
+                  type="button"
+                  onClick={() => setTagFilter("")}
+                  aria-label={`${t("clearTagFilter")}: ${tagFilter}`}
+                >
+                  <Tags size={14} aria-hidden="true" />
+                  <span>
+                    {t("filteredByTag")}: {tagFilter}
+                  </span>
+                </button>
+              </div>
+            ) : null}
+
             <section
               className={`content-grid${selectedPaste ? "" : " content-grid--list-only"}`}
             >
@@ -6453,7 +6591,12 @@ function App() {
             labels={transferLabels}
             locale={locale}
             onCopy={(value) => void navigator.clipboard?.writeText(value)}
-            records={sendRecords}
+            records={filteredSendRecords}
+            emptyMessage={
+              normalizedWorkspaceQuery
+                ? t("noMatchingResults")
+                : transferLabels.recordsEmpty
+            }
             canPrevious={sendPageCursors.length > 1}
             canNext={Boolean(accountStatus.snapshot?.nextTransferCursor)}
             onPrevious={() => setSendPageCursors((pages) => pages.slice(0, -1))}
@@ -6467,48 +6610,59 @@ function App() {
         {view === "shared" ? (
           <Panel
             title={t("shares")}
-            meta={`${shares.length} ${t("sharedLinks")}`}
+            meta={`${filteredShares.length} ${t("sharedLinks")}`}
           >
-            {shares.map((share) => (
-              <article className="list-card" key={share.id}>
-                <div>
-                  <strong>{share.url}</strong>
-                  <span>
-                    {share.visitCount}/{share.maxVisits || "∞"} {t("visits")} ·{" "}
-                    {share.downloadCount}/{share.maxDownloads || "∞"}{" "}
-                    {t("downloads")}
-                  </span>
-                  <span>
-                    {share.loginRequired ? t("loginRequired") : t("anonymous")}{" "}
-                    ·{t("expires")} {new Date(share.expiresAt).toLocaleString()}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void run(
-                      () => client.revokeShare(share.id),
-                      "Share revoked",
-                    ).then(refreshAuthed);
-                  }}
-                  disabled={Boolean(share.revokedAt)}
-                >
-                  {t("revoke")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReportDraft({
-                      target: `share:${share.id}`,
-                      reason: reportDraft.reason,
-                    });
-                    void submitReport(`share:${share.id}`);
-                  }}
-                >
-                  {t("report")}
-                </button>
-              </article>
-            ))}
+            {filteredShares.length === 0 ? (
+              <p className="status-line">
+                {normalizedWorkspaceQuery
+                  ? t("noMatchingResults")
+                  : t("sharesEmpty")}
+              </p>
+            ) : (
+              filteredShares.map((share) => (
+                <article className="list-card" key={share.id}>
+                  <div>
+                    <strong>{share.url}</strong>
+                    <span>
+                      {share.visitCount}/{share.maxVisits || "∞"} {t("visits")}{" "}
+                      · {share.downloadCount}/{share.maxDownloads || "∞"}{" "}
+                      {t("downloads")}
+                    </span>
+                    <span>
+                      {share.loginRequired
+                        ? t("loginRequired")
+                        : t("anonymous")}{" "}
+                      ·{t("expires")}{" "}
+                      {new Date(share.expiresAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void run(
+                        () => client.revokeShare(share.id),
+                        "Share revoked",
+                      ).then(refreshAuthed);
+                    }}
+                    disabled={Boolean(share.revokedAt)}
+                  >
+                    {t("revoke")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportDraft({
+                        target: `share:${share.id}`,
+                        reason: reportDraft.reason,
+                      });
+                      void submitReport(`share:${share.id}`);
+                    }}
+                  >
+                    {t("report")}
+                  </button>
+                </article>
+              ))
+            )}
           </Panel>
         ) : null}
 
@@ -6523,6 +6677,28 @@ function App() {
                   <a href="/legal/refund">{t("refundPolicy")}</a>{" "}
                   <a href="/support">{t("support")}</a>.
                 </span>
+              </div>
+            </section>
+            <section className="notice-card">
+              <KeyRound size={18} aria-hidden="true" />
+              <div className="form-grid">
+                <strong>{t("redeemCodeTitle")}</strong>
+                <div className="button-row">
+                  <input
+                    value={redeemCodeInput}
+                    onChange={(event) => setRedeemCodeInput(event.target.value)}
+                    placeholder={t("redeemCodePlaceholder")}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void redeemMembershipCode()}
+                    disabled={busy || !redeemCodeInput.trim()}
+                  >
+                    {t("redeemCodeAction")}
+                  </button>
+                </div>
               </div>
             </section>
             {catalog?.pricingVisible !== false ? (
@@ -6665,21 +6841,34 @@ function App() {
                   <span>
                     {linkedOAuthProviders
                       .map((provider) =>
-                        provider === "google" ? t("google") : provider,
+                        provider === "google"
+                          ? t("google")
+                          : provider === "github"
+                            ? t("github")
+                            : provider,
                       )
                       .join(", ")}
                   </span>
                 ) : (
                   <span>{t("noLinkedAccounts")}</span>
                 )}
-                {linkedOAuthProviders.includes("google") ? (
-                  <button
-                    type="button"
-                    onClick={() => unlinkOAuth("google")}
-                    disabled={busy}
-                  >
-                    {t("unlinkGoogle")}
-                  </button>
+                {linkedOAuthProviders.length > 0 ? (
+                  <div className="button-row">
+                    {linkedOAuthProviders.map((provider) => (
+                      <button
+                        key={provider}
+                        type="button"
+                        onClick={() => void unlinkOAuth(provider)}
+                        disabled={busy}
+                      >
+                        {provider === "google"
+                          ? t("unlinkGoogle")
+                          : provider === "github"
+                            ? t("unlinkGithub")
+                            : `${t("revoke")} ${provider}`}
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
               </div>
             </section>
@@ -10269,6 +10458,7 @@ function LandingPage({
               config={guestUploads}
               locale={locale}
               maxClaimQuota={catalog?.transfers?.maxClaimQuota ?? 0}
+              turnstileSiteKey={catalog?.registration?.turnstileSiteKey ?? ""}
             />
           ) : null}
         </div>
@@ -10451,6 +10641,7 @@ function shareFromTransfer(transfer: Transfer): TransferQueueShare {
 // several requests.
 type GuestSendOptions = {
   tokenRef: { current: string };
+  turnstileToken?: string;
   expiresInSeconds: number;
   password: string;
   claimQuota: number;
@@ -10469,6 +10660,7 @@ async function createGuestSend(
 ): Promise<string> {
   const created = await client.createGuestTransfer({
     guestToken: options.tokenRef.current || undefined,
+    turnstileToken: options.turnstileToken || undefined,
     idempotencyKey,
     expiresInSeconds: options.expiresInSeconds,
     password: options.password,
@@ -10533,10 +10725,12 @@ function GuestWorkbench({
   config,
   locale,
   maxClaimQuota,
+  turnstileSiteKey = "",
 }: {
   config: GuestUploadConfig;
   locale: Locale;
   maxClaimQuota: number;
+  turnstileSiteKey?: string;
 }) {
   const labels = guestWorkbenchCopy[locale] ?? guestWorkbenchCopy.en;
   const transferLabels = transferCopyFor(locale);
@@ -10565,6 +10759,7 @@ function GuestWorkbench({
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const guestTokenRef = useRef("");
+  const [guestTurnstileToken, setGuestTurnstileToken] = useState("");
   const [status, setStatus] = useState("");
   const [limitMessage, setLimitMessage] = useState("");
   const fileInputId = useId();
@@ -10576,17 +10771,25 @@ function GuestWorkbench({
     () =>
       guestTransferQueueAdapter({
         tokenRef: guestTokenRef,
+        turnstileToken: guestTurnstileToken,
         expiresInSeconds: sendExpirySeconds,
         password: sendPassword,
         claimQuota: sendClaimQuota,
         burnAfterReading: sendBurnAfterReading,
       }),
-    [sendExpirySeconds, sendPassword, sendClaimQuota, sendBurnAfterReading],
+    [
+      guestTurnstileToken,
+      sendExpirySeconds,
+      sendPassword,
+      sendClaimQuota,
+      sendBurnAfterReading,
+    ],
   );
   const guestImageAdapter = useMemo<TransferQueueAdapter>(
     () =>
       guestTransferQueueAdapter({
         tokenRef: guestTokenRef,
+        turnstileToken: guestTurnstileToken,
         expiresInSeconds: sendExpirySeconds,
         password: sendPassword,
         claimQuota: sendClaimQuota,
@@ -10594,6 +10797,7 @@ function GuestWorkbench({
         title,
       }),
     [
+      guestTurnstileToken,
       sendExpirySeconds,
       sendPassword,
       sendClaimQuota,
@@ -10605,6 +10809,7 @@ function GuestWorkbench({
     () =>
       guestTextTransferAdapter({
         tokenRef: guestTokenRef,
+        turnstileToken: guestTurnstileToken,
         expiresInSeconds: sendExpirySeconds,
         password: sendPassword,
         claimQuota: sendClaimQuota,
@@ -10613,6 +10818,7 @@ function GuestWorkbench({
         text,
       }),
     [
+      guestTurnstileToken,
       sendExpirySeconds,
       sendPassword,
       sendClaimQuota,
@@ -10906,6 +11112,20 @@ function GuestWorkbench({
           onPassword={setSendPassword}
           password={sendPassword}
         />
+        {config.requireTurnstile ? (
+          turnstileSiteKey ? (
+            <div className="guest-field">
+              <span>{t("turnstileChallenge")}</span>
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                locale={locale}
+                onToken={setGuestTurnstileToken}
+              />
+            </div>
+          ) : (
+            <p className="guest-status">{t("turnstileNotConfigured")}</p>
+          )
+        ) : null}
       </div>
       <div className="guest-workbench-actions">
         <span>
@@ -10924,7 +11144,10 @@ function GuestWorkbench({
           <button
             type="button"
             onClick={sendGuestText}
-            disabled={guestText.phase === "sending"}
+            disabled={
+              guestText.phase === "sending" ||
+              (config.requireTurnstile && !guestTurnstileToken)
+            }
           >
             <Link2 size={16} aria-hidden="true" />
             {guestText.phase === "sending"
@@ -10934,7 +11157,11 @@ function GuestWorkbench({
         ) : (
           <>
             {activeQueue.canSend ? (
-              <button type="button" onClick={activeQueue.start}>
+              <button
+                type="button"
+                onClick={activeQueue.start}
+                disabled={config.requireTurnstile && !guestTurnstileToken}
+              >
                 <UploadCloud size={16} aria-hidden="true" />
                 {fillCopy(transferLabels.sendFiles, {
                   count: activeQueue.items.length,
@@ -12178,6 +12405,7 @@ function SendRecordsPanel({
   locale,
   onCopy,
   records,
+  emptyMessage,
   canPrevious,
   canNext,
   onPrevious,
@@ -12188,6 +12416,7 @@ function SendRecordsPanel({
   locale: Locale;
   onCopy: (value: string) => void;
   records: TransferRecord[];
+  emptyMessage?: string;
   canPrevious: boolean;
   canNext: boolean;
   onPrevious: () => void;
@@ -12206,7 +12435,7 @@ function SendRecordsPanel({
         </button>
       </div>
       {records.length === 0 ? (
-        <p className="status-line">{labels.recordsEmpty}</p>
+        <p className="status-line">{emptyMessage || labels.recordsEmpty}</p>
       ) : (
         records.map((record) => (
           <article className="list-card" key={record.transferId}>
