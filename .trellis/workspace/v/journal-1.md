@@ -1070,3 +1070,39 @@ Resume after e6a2a884 API failures. Verified split compose rendering, path overr
 ### Next Steps
 
 - None - task complete
+
+
+## Session 31: Phase 1: P0 止血修复与工程清理
+
+**Date**: 2026-12-06
+**Task**: Phase 1: P0 止血修复与工程清理
+**Branch**: `main`
+
+### Summary
+
+完成支付回调状态与金额校验、同级续费顺延、Worker 周期清理调度与超时重试、注销附件 S3 回收、前端三视图搜索筛选融合及进度条/游客验证/兑换码/GitHub解绑修复，并将内嵌静态产物瘦身至 538KB。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d5e5422` | (see git log) |
+| `e6988e4` | (see git log) |
+| `be66542` | (see git log) |
+| `eb41ca6` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
