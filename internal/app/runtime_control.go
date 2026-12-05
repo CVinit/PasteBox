@@ -681,7 +681,9 @@ func applyProviderTestStatus(status *ProviderConfigStatus, value string) {
 }
 
 func cloneRuntimeConfig(cfg RuntimeConfig) RuntimeConfig {
-	cfg.Registration.AllowedDomains = append([]string(nil), cfg.Registration.AllowedDomains...)
+	if cfg.Registration.AllowedDomains != nil {
+		cfg.Registration.AllowedDomains = append([]string{}, cfg.Registration.AllowedDomains...)
+	}
 	cfg.Limits.PaidPlanIDs = append([]string(nil), cfg.Limits.PaidPlanIDs...)
 	cfg.ProviderStatus = cloneProviderStatus(cfg.ProviderStatus)
 	cfg.Managed.Site.CORSAllowedOrigins = append([]string(nil), cfg.Managed.Site.CORSAllowedOrigins...)
@@ -960,13 +962,14 @@ func normalizeRuntimeConfig(cfg RuntimeConfig, env config.Config) RuntimeConfig 
 	if cfg.GuestUploads.DailyUploadBytes <= 0 {
 		cfg.GuestUploads.DailyUploadBytes = base.GuestUploads.DailyUploadBytes
 	}
-	registrationWasEmpty := len(cfg.Registration.AllowedDomains) == 0 &&
+	registrationWasEmpty := cfg.Registration.AllowedDomains == nil &&
 		!cfg.Registration.RequireEmailVerification &&
 		!cfg.Registration.RequireTurnstile &&
 		strings.TrimSpace(cfg.Registration.TurnstileSiteKey) == ""
-	cfg.Registration.AllowedDomains = normalizeDomainList(cfg.Registration.AllowedDomains)
-	if len(cfg.Registration.AllowedDomains) == 0 {
+	if cfg.Registration.AllowedDomains == nil {
 		cfg.Registration.AllowedDomains = append([]string{}, base.Registration.AllowedDomains...)
+	} else {
+		cfg.Registration.AllowedDomains = normalizeDomainList(cfg.Registration.AllowedDomains)
 	}
 	if registrationWasEmpty {
 		cfg.Registration.RequireEmailVerification = base.Registration.RequireEmailVerification

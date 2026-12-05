@@ -620,7 +620,10 @@ func (s *Service) PreflightGuestTransferItemUpload(ctx context.Context, token st
 	if !cfg.Enabled {
 		return TransferItemUploadPreflight{}, E(http.StatusForbidden, "guest_uploads_disabled", "guest uploads are disabled")
 	}
-	if cfg.RequireTurnstile {
+	// Turnstile tokens are single-use and already verified when the draft
+	// transfer manifest was created; only re-verify if an explicit token was
+	// supplied on the item request.
+	if cfg.RequireTurnstile && strings.TrimSpace(turnstileToken) != "" {
 		if err := s.verifyTurnstileLocked(ctx, turnstileToken, remoteIP); err != nil {
 			return TransferItemUploadPreflight{}, err
 		}

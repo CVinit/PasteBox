@@ -38,3 +38,8 @@ func isAppStatus(err error, status int) bool {
 	var appErr *Error
 	return errors.As(err, &appErr) && appErr.Status == status
 }
+
+func isAppCode(err error, code string) bool {
+	var appErr *Error
+	return errors.As(err, &appErr) && appErr.Code == code
+}

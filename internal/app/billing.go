@@ -254,7 +254,7 @@ func (s *Service) ProcessBillingWebhookWithContext(ctx context.Context, input Bi
 
 	switch eventType {
 	case "payment.succeeded", "checkout.session.completed", "invoice.paid", "epusdt.payment.succeeded":
-		order, err := s.markOrderPaidLocked(ctx, "webhook:"+provider, orderID, txID, idempotencyKey, metadata)
+		order, err := s.markOrderPaidWithVerificationLocked(ctx, "webhook:"+provider, orderID, txID, idempotencyKey, metadata, s.cfg.AppEnv == "production")
 		if err != nil {
 			return WebhookEvent{}, nil, err
 		}
@@ -346,11 +346,11 @@ func (s *Service) ReplayWebhookEventWithContext(ctx context.Context, actorID str
 	metadata["replayedFrom"] = original.ID
 	replayKey := original.IdempotencyKey + ":replay:" + s.newID("rpl")
 	var event WebhookEvent
-	if original.EventType == "payment.succeeded" && original.TargetID != "" {
+	if isPaymentSucceededWebhookEvent(original.EventType) && original.TargetID != "" {
 		if order, err := s.orderByIDLocked(ctx, original.TargetID); err != nil && !isAppStatus(err, http.StatusNotFound) {
 			return WebhookEvent{}, err
 		} else if order != nil && order.Status != "paid" {
-			_, err := s.markOrderPaidLocked(ctx, actorID, original.TargetID, stringFromMetadata(original.Metadata, "txId"), replayKey, metadata)
+			_, err := s.markOrderPaidWithVerificationLocked(ctx, actorID, original.TargetID, stringFromMetadata(original.Metadata, "txId"), replayKey, metadata, false)
 			if err != nil {
 				return WebhookEvent{}, err
 			}
@@ -376,10 +376,24 @@ func (s *Service) ReplayWebhookEventWithContext(ctx context.Context, actorID str
 	return event, nil
 }
 
+func isPaymentSucceededWebhookEvent(eventType string) bool {
+	switch strings.TrimSpace(eventType) {
+	case "payment.succeeded", "checkout.session.completed", "invoice.paid", "epusdt.payment.succeeded":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Service) markOrderPaidLocked(ctx context.Context, actorID string, orderID string, txID string, eventKey string, metadata map[string]any) (Order, error) {
+	return s.markOrderPaidWithVerificationLocked(ctx, actorID, orderID, txID, eventKey, metadata, false)
+}
+
+func (s *Service) markOrderPaidWithVerificationLocked(ctx context.Context, actorID string, orderID string, txID string, eventKey string, metadata map[string]any, requirePaymentMatch bool) (Order, error) {
 	input := BillingTransactionInput{
 		ActorID: actorID, OrderID: orderID, TxID: strings.TrimSpace(txID), DesiredStatus: "paid",
-		Metadata: metadata, AuditID: s.newID("aud"), MailID: s.newID("mail"), OccurredAt: s.now().UTC(),
+		RequirePaymentMatch: requirePaymentMatch,
+		Metadata:            metadata, AuditID: s.newID("aud"), MailID: s.newID("mail"), OccurredAt: s.now().UTC(),
 	}
 	if strings.TrimSpace(eventKey) != "" {
 		input.EventID = s.newID("wh")

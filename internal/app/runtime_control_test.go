@@ -89,4 +89,11 @@ func TestNormalizeRuntimeConfigDefaultsAndPreservesOverrides(t *testing.T) {
 	if got.ProviderStatus.Mailer.Provider != "smtp-custom" || !got.UpdatedAt.Equal(updatedAt) {
 		t.Fatalf("custom provider status or timestamp was not preserved: %#v", got)
 	}
+
+	openDomains := base
+	openDomains.Registration.AllowedDomains = []string{}
+	gotOpen := normalizeRuntimeConfig(openDomains, env)
+	if gotOpen.Registration.AllowedDomains == nil || len(gotOpen.Registration.AllowedDomains) != 0 {
+		t.Fatalf("explicit empty AllowedDomains must stay empty to allow all domains, got %#v", gotOpen.Registration.AllowedDomains)
+	}
 }

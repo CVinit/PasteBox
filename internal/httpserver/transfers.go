@@ -25,7 +25,7 @@ func (s *Server) createTransfer(w http.ResponseWriter, r *http.Request) {
 		Tags             []string                `json:"tags"`
 		Items            []app.TransferItemInput `json:"items"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.decodePasteBody(w, r, &req) {
 		return
 	}
 	view, err := s.app.CreateTransferWithContext(r.Context(), user.ID, app.TransferInput{
@@ -61,7 +61,7 @@ func (s *Server) createGuestTransfer(w http.ResponseWriter, r *http.Request) {
 		Text             string                  `json:"text"`
 		Items            []app.TransferItemInput `json:"items"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.decodePasteBody(w, r, &req) {
 		return
 	}
 	token, view, err := s.app.CreateGuestTransferWithContext(r.Context(), app.GuestCreateTransferInput{

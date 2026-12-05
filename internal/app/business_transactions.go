@@ -2,7 +2,11 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -70,19 +74,20 @@ type RedemptionTransactionResult struct {
 }
 
 type BillingTransactionInput struct {
-	ActorID        string
-	OrderID        string
-	TxID           string
-	DesiredStatus  string
-	RevokePlan     bool
-	EventID        string
-	EventProvider  string
-	EventType      string
-	IdempotencyKey string
-	Metadata       map[string]any
-	AuditID        string
-	MailID         string
-	OccurredAt     time.Time
+	ActorID             string
+	OrderID             string
+	TxID                string
+	DesiredStatus       string
+	RevokePlan          bool
+	RequirePaymentMatch bool
+	EventID             string
+	EventProvider       string
+	EventType           string
+	IdempotencyKey      string
+	Metadata            map[string]any
+	AuditID             string
+	MailID              string
+	OccurredAt          time.Time
 }
 
 type BillingTransactionResult struct {
@@ -229,6 +234,10 @@ func BuildBillingTransaction(input BillingTransactionInput, order *Order, user *
 		if user == nil {
 			return BillingTransactionResult{}, E(http.StatusNotFound, "user_not_found", "user not found")
 		}
+		if err := validatePaidOrderWebhookMetadata(*result.Order, input.ActorID, input.Metadata, input.RequirePaymentMatch); err != nil {
+			return BillingTransactionResult{}, err
+		}
+		previousPlanID := user.PlanID
 		clonedUser := *user
 		result.User = &clonedUser
 		result.Order.Status = "paid"
@@ -240,6 +249,9 @@ func BuildBillingTransaction(input BillingTransactionInput, order *Order, user *
 			days = 365
 		}
 		expires := now.Add(time.Duration(days) * 24 * time.Hour)
+		if previousPlanID == result.Order.PlanID && user.PlanExpiresAt != nil && user.PlanExpiresAt.After(now) {
+			expires = user.PlanExpiresAt.UTC().Add(time.Duration(days) * 24 * time.Hour)
+		}
 		result.User.PlanExpiresAt = &expires
 		result.User.UpdatedAt = now
 		auditMetadata := cloneMetadata(input.Metadata)
@@ -284,4 +296,143 @@ func BuildBillingTransaction(input BillingTransactionInput, order *Order, user *
 // entries in the same commit as the verified profile update.
 type OAuthAccountTransactionStore interface {
 	SaveOAuthAccount(context.Context, User, *OAuthIdentity, []AuditLog) error
+}
+
+func validatePaidOrderWebhookMetadata(order Order, actorID string, metadata map[string]any, requireMatch bool) error {
+	if !strings.HasPrefix(strings.TrimSpace(actorID), "webhook:") {
+		return nil
+	}
+	if manual, _ := metadata["manual"].(bool); manual {
+		return nil
+	}
+	switch normalizeProvider(order.Provider) {
+	case "stripe":
+		stripeObj, hasObj := metadata["stripeObject"].(map[string]any)
+		if !hasObj || stripeObj == nil {
+			if requireMatch {
+				return E(http.StatusBadRequest, "payment_amount_mismatch", "Stripe payment object is missing")
+			}
+			return nil
+		}
+		if ps := strings.ToLower(strings.TrimSpace(anyMetadataString(stripeObj["payment_status"]))); ps != "" && ps != "paid" && ps != "no_payment_required" {
+			return E(http.StatusBadRequest, "payment_not_completed", "Stripe payment is not completed")
+		}
+		currency := strings.ToUpper(strings.TrimSpace(anyMetadataString(stripeObj["currency"])))
+		if currency == "" {
+			if requireMatch {
+				return E(http.StatusBadRequest, "payment_currency_mismatch", "Stripe payment currency is missing")
+			}
+		} else if !strings.EqualFold(currency, strings.TrimSpace(order.Currency)) {
+			return E(http.StatusBadRequest, "payment_currency_mismatch", "Stripe payment currency does not match order")
+		}
+		paidCents, hasAmount, err := firstMetadataInt64(stripeObj, "amount_total", "amount_paid", "amount")
+		if err != nil {
+			return E(http.StatusBadRequest, "payment_amount_mismatch", "Stripe payment amount is invalid")
+		}
+		if !hasAmount {
+			if requireMatch {
+				return E(http.StatusBadRequest, "payment_amount_mismatch", "Stripe payment amount is missing")
+			}
+			return nil
+		}
+		if paidCents < order.AmountCents {
+			return E(http.StatusBadRequest, "payment_amount_mismatch", "Stripe payment amount is less than order total")
+		}
+	case "epusdt":
+		if amount, hasAmount, err := metadataFloat64(metadata, "amount"); err != nil {
+			return E(http.StatusBadRequest, "payment_amount_mismatch", "Epusdt order amount is invalid")
+		} else if hasAmount && amount <= 0 {
+			return E(http.StatusBadRequest, "payment_amount_mismatch", "Epusdt order amount must be positive")
+		}
+		actual, hasActual, err := metadataFloat64(metadata, "actualAmount")
+		if err != nil {
+			return E(http.StatusBadRequest, "payment_amount_mismatch", "Epusdt actual payment amount is invalid")
+		}
+		if !hasActual {
+			if requireMatch {
+				return E(http.StatusBadRequest, "payment_amount_mismatch", "Epusdt actual payment amount is missing")
+			}
+			return nil
+		}
+		if actual <= 0 {
+			return E(http.StatusBadRequest, "payment_amount_mismatch", "Epusdt actual payment amount must be positive")
+		}
+		orderCurrency := strings.ToUpper(strings.TrimSpace(order.Currency))
+		if orderCurrency == "USD" || orderCurrency == "USDT" {
+			expected := float64(order.AmountCents) / 100.0
+			if actual+0.05 < expected {
+				return E(http.StatusBadRequest, "payment_amount_mismatch", "Epusdt actual payment amount is less than order total")
+			}
+		}
+	}
+	return nil
+}
+
+func anyMetadataString(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	case json.Number:
+		return typed.String()
+	default:
+		return fmt.Sprint(typed)
+	}
+}
+
+func firstMetadataInt64(values map[string]any, keys ...string) (int64, bool, error) {
+	for _, key := range keys {
+		raw, ok := values[key]
+		if !ok || raw == nil {
+			continue
+		}
+		str := strings.TrimSpace(anyMetadataString(raw))
+		if str == "" {
+			continue
+		}
+		switch typed := raw.(type) {
+		case int64:
+			return typed, true, nil
+		case int:
+			return int64(typed), true, nil
+		case float64:
+			if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed {
+				return 0, true, fmt.Errorf("non-integer amount")
+			}
+			return int64(typed), true, nil
+		case json.Number:
+			parsed, err := typed.Int64()
+			if err != nil {
+				return 0, true, err
+			}
+			return parsed, true, nil
+		default:
+			parsed, err := strconv.ParseInt(str, 10, 64)
+			if err != nil {
+				return 0, true, err
+			}
+			return parsed, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+func metadataFloat64(values map[string]any, key string) (float64, bool, error) {
+	if values == nil {
+		return 0, false, nil
+	}
+	raw, ok := values[key]
+	if !ok || raw == nil {
+		return 0, false, nil
+	}
+	str := strings.TrimSpace(anyMetadataString(raw))
+	if str == "" {
+		return 0, false, nil
+	}
+	parsed, err := strconv.ParseFloat(str, 64)
+	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		return 0, true, fmt.Errorf("invalid decimal amount")
+	}
+	return parsed, true, nil
 }

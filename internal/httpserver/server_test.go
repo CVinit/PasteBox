@@ -1943,6 +1943,167 @@ func TestEpusdtWebhookSignatureAndPlainOKResponse(t *testing.T) {
 		t.Fatalf("expected plain ok response for expired callback, got %q", expiredCallback.Body.String())
 	}
 	requireServiceOrderStatus(t, service, expiredOrder.UserID, expiredOrder.ID, "expired")
+
+	// Status "1" (waiting for payment in real Epusdt) must NOT mark an order paid,
+	// and must not block a subsequent status "2" (paid) callback with the same trade_id.
+	numericRes := user.json(http.MethodPost, "/api/v1/billing/orders", `{"provider":"epusdt","planId":"plus","period":"monthly"}`)
+	assertStatus(t, numericRes, http.StatusCreated)
+	var numericOrder app.Order
+	decodeResponse(t, numericRes, &numericOrder)
+
+	waitingPayload := map[string]any{
+		"pid":           cfg.Epusdt.PID,
+		"order_id":      numericOrder.ID,
+		"trade_id":      "trade_epusdt_numeric_1",
+		"status":        "1",
+		"amount":        json.Number("19.00"),
+		"actual_amount": json.Number("9.0001"),
+	}
+	waitingPayload["signature"] = epusdtSignature(waitingPayload, cfg.Epusdt.SecretKey)
+	waitingRaw, _ := json.Marshal(waitingPayload)
+	waitingCallback := user.json(http.MethodPost, "/api/v1/billing/webhooks/epusdt", string(waitingRaw))
+	assertStatus(t, waitingCallback, http.StatusOK)
+	requireServiceOrderStatus(t, service, numericOrder.UserID, numericOrder.ID, "pending")
+
+	// Underpaid Epusdt callback is rejected and leaves the order pending.
+	underpaidPayload := map[string]any{
+		"pid":           cfg.Epusdt.PID,
+		"order_id":      numericOrder.ID,
+		"trade_id":      "trade_epusdt_underpaid_1",
+		"txid":          "tx_underpaid_1",
+		"status":        "2",
+		"amount":        json.Number("19.00"),
+		"actual_amount": json.Number("1.00"),
+	}
+	underpaidPayload["signature"] = epusdtSignature(underpaidPayload, cfg.Epusdt.SecretKey)
+	underpaidRaw, _ := json.Marshal(underpaidPayload)
+	underpaidCallback := user.json(http.MethodPost, "/api/v1/billing/webhooks/epusdt", string(underpaidRaw))
+	assertStatus(t, underpaidCallback, http.StatusBadRequest)
+	requireServiceOrderStatus(t, service, numericOrder.UserID, numericOrder.ID, "pending")
+
+	// Subsequent status "2" with matching actual_amount marks the order paid, and
+	// renewing the same active plan extends PlanExpiresAt rather than truncating it.
+	paidNumericPayload := map[string]any{
+		"pid":           cfg.Epusdt.PID,
+		"order_id":      numericOrder.ID,
+		"trade_id":      "trade_epusdt_numeric_1",
+		"txid":          "tx_epusdt_numeric_1",
+		"status":        "2",
+		"amount":        json.Number("19.00"),
+		"actual_amount": json.Number("9.0001"),
+	}
+	paidNumericPayload["signature"] = epusdtSignature(paidNumericPayload, cfg.Epusdt.SecretKey)
+	paidNumericRaw, _ := json.Marshal(paidNumericPayload)
+	paidNumericCallback := user.json(http.MethodPost, "/api/v1/billing/webhooks/epusdt", string(paidNumericRaw))
+	assertStatus(t, paidNumericCallback, http.StatusOK)
+	requireServiceOrderStatus(t, service, numericOrder.UserID, numericOrder.ID, "paid")
+
+	renewRes := user.json(http.MethodPost, "/api/v1/billing/orders", `{"provider":"epusdt","planId":"plus","period":"monthly"}`)
+	assertStatus(t, renewRes, http.StatusCreated)
+	var renewOrder app.Order
+	decodeResponse(t, renewRes, &renewOrder)
+	renewPayload := map[string]any{
+		"pid":           cfg.Epusdt.PID,
+		"order_id":      renewOrder.ID,
+		"trade_id":      "trade_epusdt_renew_1",
+		"txid":          "tx_epusdt_renew_1",
+		"status":        "2",
+		"amount":        json.Number("19.00"),
+		"actual_amount": json.Number("9.0002"),
+	}
+	renewPayload["signature"] = epusdtSignature(renewPayload, cfg.Epusdt.SecretKey)
+	renewRaw, _ := json.Marshal(renewPayload)
+	assertStatus(t, user.json(http.MethodPost, "/api/v1/billing/webhooks/epusdt", string(renewRaw)), http.StatusOK)
+	meRenewed := user.json(http.MethodGet, "/api/v1/me", "")
+	assertStatus(t, meRenewed, http.StatusOK)
+	var renewedUser app.UserView
+	decodeResponse(t, meRenewed, &renewedUser)
+	if renewedUser.PlanExpiresAt == nil || renewedUser.PlanExpiresAt.Sub(time.Now().UTC()) < 58*24*time.Hour {
+		t.Fatalf("expected renewal on active plan to extend expiry to ~60d, got %#v", renewedUser.PlanExpiresAt)
+	}
+}
+
+func TestBatch1ProLargeTextHeadersAndBruteForceLocks(t *testing.T) {
+	t.Setenv("PASTEBOX_DEV_AUTH_TOKENS", "true")
+	cfg := config.FromEnv()
+	cfg.BootstrapAdminEmail = ""
+	cfg.BootstrapAdminPassword = ""
+	service := app.New(cfg)
+	admin, err := service.SeedAdmin("pro-admin@example.com", "password123")
+	if err != nil {
+		t.Fatalf("seed admin: %v", err)
+	}
+	handler := NewWithService(cfg, slog.New(slog.NewTextHandler(testWriter{t: t}, nil)), service)
+
+	// Registration 6-digit verification code locks after 5 wrong guesses.
+	regClient := newHTTPTestClient(t, handler)
+	startRes := regClient.json(http.MethodPost, "/api/v1/auth/registration/email-verification/start", `{"email":"otp-lock@example.com"}`)
+	assertStatus(t, startRes, http.StatusOK)
+	var startBody map[string]string
+	decodeResponse(t, startRes, &startBody)
+	for i := 0; i < 5; i++ {
+		bad := regClient.json(http.MethodPost, "/api/v1/auth/register", `{"email":"otp-lock@example.com","password":"password123","emailVerificationCode":"000000"}`)
+		assertStatus(t, bad, http.StatusUnauthorized)
+	}
+	lockedReg := regClient.json(http.MethodPost, "/api/v1/auth/register", `{"email":"otp-lock@example.com","password":"password123","emailVerificationCode":"`+startBody["devToken"]+`"}`)
+	assertStatus(t, lockedReg, http.StatusTooManyRequests)
+
+	// Pro user can create and update a >2 MiB (e.g. 3 MiB) text paste through HTTP JSON.
+	proClient := newHTTPTestClient(t, handler)
+	proEmail := "pro-large-text@example.com"
+	proStart := proClient.json(http.MethodPost, "/api/v1/auth/registration/email-verification/start", `{"email":"`+proEmail+`"}`)
+	assertStatus(t, proStart, http.StatusOK)
+	var proStartBody map[string]string
+	decodeResponse(t, proStart, &proStartBody)
+	proReg := proClient.json(http.MethodPost, "/api/v1/auth/register", `{"email":"`+proEmail+`","password":"password123","emailVerificationCode":"`+proStartBody["devToken"]+`"}`)
+	assertStatus(t, proReg, http.StatusCreated)
+	var proAuth struct {
+		User app.UserView `json:"user"`
+	}
+	decodeResponse(t, proReg, &proAuth)
+	exp := time.Now().UTC().Add(30 * 24 * time.Hour)
+	if _, err := service.AdminSetUserPlan(admin.ID, proAuth.User.ID, "pro", &exp, "active", "test upgrade"); err != nil {
+		t.Fatalf("set pro plan: %v", err)
+	}
+	largeText := strings.Repeat("a", 3<<20)
+	createBody, _ := json.Marshal(map[string]any{
+		"title":            "3MiB Note",
+		"text":             largeText,
+		"tags":             []string{},
+		"expiresInSeconds": 3600,
+	})
+	createdPasteRes := proClient.json(http.MethodPost, "/api/v1/pastes", string(createBody))
+	assertStatus(t, createdPasteRes, http.StatusCreated)
+	var createdPaste app.PasteView
+	decodeResponse(t, createdPasteRes, &createdPaste)
+
+	// Non-ASCII attachment download emits RFC 5987 filename* encoding.
+	utf8Upload := proClient.multipart("/api/v1/pastes/"+createdPaste.ID+"/attachments", "file", "测试报告 2026.txt", []byte("hello"))
+	assertStatus(t, utf8Upload, http.StatusCreated)
+	var utf8Att app.AttachmentView
+	decodeResponse(t, utf8Upload, &utf8Att)
+	dl := proClient.json(http.MethodGet, "/api/v1/attachments/"+utf8Att.ID+"/download", "")
+	assertStatus(t, dl, http.StatusOK)
+	if disp := dl.Header().Get("Content-Disposition"); !strings.Contains(disp, "filename*=UTF-8''") {
+		t.Fatalf("expected RFC 5987 filename* in Content-Disposition, got %q", disp)
+	}
+
+	// Share password auto-open empty probes do not lock, while 5 non-empty wrong guesses lock.
+	shareRes := proClient.json(http.MethodPost, "/api/v1/pastes/"+createdPaste.ID+"/shares", `{"password":"correct-pw","expiresInSeconds":3600}`)
+	assertStatus(t, shareRes, http.StatusCreated)
+	var share app.ShareView
+	decodeResponse(t, shareRes, &share)
+	visitor := newHTTPTestClient(t, handler)
+	for i := 0; i < 6; i++ {
+		probe := visitor.json(http.MethodPost, "/api/v1/shares/"+share.Token+"/access", `{"password":""}`)
+		assertStatus(t, probe, http.StatusUnauthorized)
+	}
+	for i := 0; i < 5; i++ {
+		wrong := visitor.json(http.MethodPost, "/api/v1/shares/"+share.Token+"/access", `{"password":"wrong-pw"}`)
+		assertStatus(t, wrong, http.StatusUnauthorized)
+	}
+	lockedShare := visitor.json(http.MethodPost, "/api/v1/shares/"+share.Token+"/access", `{"password":"correct-pw"}`)
+	assertStatus(t, lockedShare, http.StatusTooManyRequests)
 }
 
 type httpTestClient struct {

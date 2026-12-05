@@ -80,12 +80,20 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (AuthResult
 			return User{}, Mail{}, err
 		}
 		if s.runtimeConfig.Registration.RequireEmailVerification {
+			regFailureKey := "regcode:" + tokenHash(email)
+			if err := s.checkLoginRateLimitLocked(ctx, regFailureKey); err != nil {
+				return User{}, Mail{}, err
+			}
 			verificationHash = registrationVerificationHash(email, input.EmailVerificationCode)
 			verificationUsedAt = s.now().UTC()
 			if transaction, ok := s.transactions.(AuthRegistrationTransactionStore); !ok || transaction == nil {
 				if err := s.consumeRegistrationEmailVerificationLocked(ctx, email, input.EmailVerificationCode); err != nil {
+					if isAppCode(err, "invalid_token") {
+						_ = s.recordLoginFailureLocked(ctx, regFailureKey)
+					}
 					return User{}, Mail{}, err
 				}
+				_ = s.deleteLoginFailureLocked(ctx, regFailureKey)
 			}
 		}
 		now := s.now().UTC()
@@ -115,12 +123,20 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (AuthResult
 			err = transaction.RegisterUser(ctx, user, mail)
 		}
 		if err != nil {
+			if verificationHash != "" && isAppCode(err, "invalid_token") {
+				s.mu.Lock()
+				_ = s.recordLoginFailureLocked(ctx, "regcode:"+tokenHash(email))
+				s.mu.Unlock()
+			}
 			if errors.Is(err, ErrStoreConflict) {
 				return AuthResult{}, E(http.StatusConflict, "email_exists", "email is already registered")
 			}
 			return AuthResult{}, err
 		}
 		s.mu.Lock()
+		if verificationHash != "" {
+			_ = s.deleteLoginFailureLocked(ctx, "regcode:"+tokenHash(email))
+		}
 		s.cacheUserLocked(user)
 		s.cacheMailLocked(mail)
 		if verificationHash != "" {
@@ -444,7 +460,9 @@ func (s *Service) StartPasswordReset(ctx context.Context, email string) (map[str
 		return nil, E(http.StatusBadRequest, "invalid_email", "valid email is required")
 	}
 	token := newToken()
+	s.mu.Lock()
 	response := s.authTokenResponse(token, "password reset sent")
+	s.mu.Unlock()
 
 	var user User
 	var err error

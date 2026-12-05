@@ -140,6 +140,28 @@ func (s *Service) transferClaimKindLocked(ctx context.Context, transfer *Transfe
 	return TransferClaimKindFile, nil
 }
 
+// ensureTransferScanReadyForClaimLocked refuses to spend a file claim slot
+// before every attachment has scanned clean.
+func (s *Service) ensureTransferScanReadyForClaimLocked(ctx context.Context, transfer *Transfer) error {
+	items, err := s.transferItemsLocked(ctx, transfer.ID)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		attachment, loadErr := s.attachmentByIDLocked(ctx, item.AttachmentID)
+		if loadErr != nil || attachment == nil || attachment.Status != "active" {
+			return E(http.StatusGone, "paste_expired", "attachment is expired or deleted")
+		}
+		if attachment.ScanStatus == "malicious" {
+			return E(http.StatusForbidden, "scan_not_clean", "public downloads require clean scan status")
+		}
+		if attachment.ScanStatus != "clean" {
+			return E(http.StatusConflict, "scan_pending", "attachment security scan is still in progress")
+		}
+	}
+	return nil
+}
+
 // claimForShareLocked returns the live claim a request presents for this share,
 // or nil when it holds none. A stale or foreign credential never fails the
 // page: it just means this caller has not claimed yet.
@@ -364,6 +386,11 @@ func (s *Service) ClaimTransferWithContext(ctx context.Context, token string, pa
 	kind, err := s.transferClaimKindLocked(ctx, transfer)
 	if err != nil {
 		return TransferClaimResult{}, err
+	}
+	if kind == TransferClaimKindFile {
+		if err := s.ensureTransferScanReadyForClaimLocked(ctx, transfer); err != nil {
+			return TransferClaimResult{}, err
+		}
 	}
 	now := s.now().UTC()
 	claim, created, err := s.allocateTransferClaimLocked(ctx, transfer, share, kind, operationID, now)

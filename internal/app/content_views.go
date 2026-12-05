@@ -274,6 +274,7 @@ func (s *Service) verifySharePasswordForAccess(ctx context.Context, token string
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	failureKey := "sharepw:" + tokenHash(token)
 	s.mu.Lock()
 	share, err := s.shareByTokenHashLocked(ctx, tokenHash(token))
 	if err != nil {
@@ -281,6 +282,12 @@ func (s *Service) verifySharePasswordForAccess(ctx context.Context, token string
 		return false, E(http.StatusNotFound, "share_not_found", "share not found")
 	}
 	storedHash := share.PasswordHash
+	if storedHash != "" && strings.TrimSpace(password) != "" {
+		if err := s.checkLoginRateLimitLocked(ctx, failureKey); err != nil {
+			s.mu.Unlock()
+			return false, err
+		}
+	}
 	s.mu.Unlock()
 
 	valid, needsUpgrade, err := verifySharePassword(storedHash, password)
@@ -299,7 +306,15 @@ func (s *Service) verifySharePasswordForAccess(ctx context.Context, token string
 		if err := s.updateShareLocked(ctx, share); err != nil {
 			return false, err
 		}
+		if strings.TrimSpace(password) != "" {
+			_ = s.recordLoginFailureLocked(ctx, failureKey)
+		}
 		return false, E(http.StatusUnauthorized, "invalid_share_password", "share password is invalid")
+	}
+	if storedHash != "" {
+		s.mu.Lock()
+		_ = s.deleteLoginFailureLocked(ctx, failureKey)
+		s.mu.Unlock()
 	}
 	if !needsUpgrade {
 		return true, nil

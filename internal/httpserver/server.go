@@ -1093,7 +1093,7 @@ func (s *Server) createPaste(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req pasteRequest
-	if !s.decode(w, r, &req) {
+	if !s.decodePasteBody(w, r, &req) {
 		return
 	}
 	paste, err := s.app.CreatePasteWithContext(r.Context(), user.ID, app.PasteInput{
@@ -1120,7 +1120,7 @@ func (s *Server) createGuestPaste(w http.ResponseWriter, r *http.Request) {
 		ExpiresInSeconds int64    `json:"expiresInSeconds"`
 		TurnstileToken   string   `json:"turnstileToken"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.decodePasteBody(w, r, &req) {
 		return
 	}
 	token, paste, err := s.app.CreateGuestPasteWithContext(r.Context(), app.GuestCreatePasteInput{
@@ -1157,7 +1157,7 @@ func (s *Server) updatePaste(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req pastePatchRequest
-	if !s.decode(w, r, &req) {
+	if !s.decodePasteBody(w, r, &req) {
 		return
 	}
 	paste, err := s.app.UpdatePasteWithContext(r.Context(), user.ID, chi.URLParam(r, "pasteID"), app.PastePatch{
@@ -2005,6 +2005,13 @@ func (s *Server) staticFallback(w http.ResponseWriter, r *http.Request) {
 		filePath = "index.html"
 	}
 	if info, err := fs.Stat(sub, filePath); err == nil && !info.IsDir() {
+		if strings.HasPrefix(filePath, "assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else if filePath == "index.html" {
+			w.Header().Set("Cache-Control", "no-cache")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
 		http.FileServer(http.FS(sub)).ServeHTTP(w, r)
 		return
 	}
@@ -2018,6 +2025,7 @@ func (s *Server) staticFallback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "static_unavailable"})
 		return
 	}
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(index)
@@ -2055,6 +2063,9 @@ func (s *Server) secureHeaders(next http.Handler) http.Handler {
 		header.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
 		header.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")
+		if cfg := s.currentConfig(); cfg.AppEnv == "production" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.PublicURL)), "https://") {
+			header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -2076,7 +2087,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 			header.Set("Access-Control-Allow-Origin", origin)
 			header.Set("Access-Control-Allow-Credentials", "true")
 			header.Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, "+guestTokenHeaderName+", "+turnstileTokenHeaderName)
-			header.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+			header.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			header.Set("Access-Control-Max-Age", "600")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
@@ -2385,8 +2396,14 @@ type pastePatchRequest struct {
 	Favorite *bool    `json:"favorite"`
 }
 
+const maxPasteBodyJSONBytes int64 = 12 << 20
+
 func (s *Server) decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	return s.decodeLimited(w, r, target, 2<<20, false)
+}
+
+func (s *Server) decodePasteBody(w http.ResponseWriter, r *http.Request, target any) bool {
+	return s.decodeLimited(w, r, target, maxPasteBodyJSONBytes, false)
 }
 
 func (s *Server) decodeOptionalLimited(w http.ResponseWriter, r *http.Request, target any, limit int64) bool {
@@ -2616,12 +2633,17 @@ func (s *Server) verifiedEpusdtWebhookInput(raw []byte) (app.BillingWebhookInput
 	if !validEpusdtSignature(payload.Raw, s.currentConfig().Epusdt.SecretKey) {
 		return app.BillingWebhookInput{}, app.E(http.StatusBadRequest, "invalid_webhook_signature", "Epusdt webhook signature is invalid")
 	}
+	eventType := epusdtEventType(payload.Status)
+	idempotencyKey := firstNonEmpty(payload.TradeID, payload.TxID, payload.OrderID)
+	if eventType == "epusdt.payment.pending" && idempotencyKey != "" {
+		idempotencyKey += ":pending"
+	}
 	return app.BillingWebhookInput{
 		Provider:       "epusdt",
-		EventType:      epusdtEventType(payload.Status),
+		EventType:      eventType,
 		OrderID:        payload.OrderID,
 		TxID:           firstNonEmpty(payload.TxID, payload.TradeID),
-		IdempotencyKey: firstNonEmpty(payload.TradeID, payload.TxID, payload.OrderID),
+		IdempotencyKey: idempotencyKey,
 		Metadata: map[string]any{
 			"amount":       payload.Amount,
 			"actualAmount": payload.ActualAmount,
@@ -2696,9 +2718,11 @@ func validEpusdtSignature(values map[string]any, secret string) bool {
 
 func epusdtEventType(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "success", "succeeded", "paid", "completed", "1":
+	case "success", "succeeded", "paid", "completed", "2":
 		return "epusdt.payment.succeeded"
-	case "expired", "timeout":
+	case "pending", "waiting", "unpaid", "1":
+		return "epusdt.payment.pending"
+	case "expired", "timeout", "3":
 		return "epusdt.payment.expired"
 	case "canceled", "cancelled":
 		return "epusdt.payment.canceled"
@@ -3334,13 +3358,34 @@ func (s *Server) writeDownloadStream(w http.ResponseWriter, download app.Attachm
 		contentType = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+sanitizeHeaderValue(attachment.FileName)+`"`)
+	w.Header().Set("Content-Disposition", formatAttachmentDisposition(attachment.FileName))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if download.Size >= 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(download.Size, 10))
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, download.Body)
+}
+
+func formatAttachmentDisposition(fileName string) string {
+	clean := sanitizeHeaderValue(fileName)
+	if clean == "" {
+		clean = "attachment"
+	}
+	var ascii strings.Builder
+	ascii.Grow(len(clean))
+	for _, r := range clean {
+		if r >= 0x20 && r <= 0x7e && r != '"' && r != '\\' {
+			ascii.WriteRune(r)
+		} else {
+			ascii.WriteByte('_')
+		}
+	}
+	fallback := strings.TrimSpace(ascii.String())
+	if fallback == "" {
+		fallback = "attachment"
+	}
+	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + url.PathEscape(clean)
 }
 
 // guestUploadMultipart runs the guest credential handshake shared by guest

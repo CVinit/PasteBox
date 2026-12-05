@@ -380,7 +380,7 @@ func TestTransferClaimQuotaDefaultsAndBounds(t *testing.T) {
 // TestGuestTransferClaimUsesTheSameQuotaContract keeps guest sends on the same
 // claim contract as account sends.
 func TestGuestTransferClaimUsesTheSameQuotaContract(t *testing.T) {
-	_, handler := newTransferTestServer(t)
+	service, handler := newTransferTestServer(t)
 	guest := newHTTPTestClient(t, handler)
 
 	const guestToken = "guest-claim-token"
@@ -393,7 +393,11 @@ func TestGuestTransferClaimUsesTheSameQuotaContract(t *testing.T) {
 	if createdBody.Transfer.ClaimQuota != 2 {
 		t.Fatalf("expected the guest send to keep its quota, got %d", createdBody.Transfer.ClaimQuota)
 	}
-	uploadGuestTransferItem(t, guest, guestToken, createdBody.Transfer.ID, "itm-1", "g.txt", []byte("guest"))
+	uploadRes := uploadGuestTransferItem(t, guest, guestToken, createdBody.Transfer.ID, "itm-1", "g.txt", []byte("guest"))
+	assertStatus(t, uploadRes, http.StatusCreated)
+	var uploaded transferUploadResponse
+	decodeResponse(t, uploadRes, &uploaded)
+	scanTransferItemClean(t, service, uploaded.Attachment.ID)
 	published := guest.json(http.MethodPost, "/api/v1/guest/transfers/"+createdBody.Transfer.ID+"/publish", `{"guestToken":"`+guestToken+`"}`)
 	assertStatus(t, published, http.StatusOK)
 	var publishedBody transferResponse
@@ -412,6 +416,46 @@ func TestGuestTransferClaimUsesTheSameQuotaContract(t *testing.T) {
 	}
 	third := newHTTPTestClient(t, handler)
 	assertStatus(t, claimRequest(third, token, "", "guest-claim-2"), http.StatusGone)
+}
+
+func TestTransferClaimRefusesPendingOrMaliciousScanWithoutSpendingSlot(t *testing.T) {
+	service, handler := newTransferTestServer(t)
+	owner := newHTTPTestClient(t, handler)
+	registerHTTPUser(t, owner, "claim-scan-guard@example.com", "Owner")
+
+	created := createTransfer(t, owner, `{"idempotencyKey":"claim-scan-guard","expiresInSeconds":3600,"claimQuota":1,"burnAfterReading":true,"items":[{"itemId":"itm-1","fileName":"scan.txt","contentType":"text/plain","size":4}]}`)
+	uploaded := uploadTransferItem(t, owner, created.ID, "itm-1", "scan.txt", []byte("scan"))
+	published := publishTransfer(t, owner, created.ID)
+	token := published.Share.Token
+
+	recipient := newHTTPTestClient(t, handler)
+	openTransferShare(t, recipient, token, "")
+	pendingClaim := claimRequest(recipient, token, "", "op-while-pending")
+	assertStatus(t, pendingClaim, http.StatusConflict)
+	if code := decodeErrorCode(t, pendingClaim); code != "scan_pending" {
+		t.Fatalf("expected scan_pending before scan finishes, got %q", code)
+	}
+	if state := openTransferShare(t, recipient, token, ""); state.Transfer.ClaimedCount != 0 || state.Transfer.ClaimsRemaining != 1 {
+		t.Fatalf("expected pending scan refusal to spend zero claim slots, got %#v", state.Transfer)
+	}
+
+	scanTransferItemClean(t, service, uploaded.Attachment.ID)
+	claimed := claimTransferShare(t, recipient, token, "", "op-after-clean")
+	if claimed.Claim.Kind != app.TransferClaimKindFile {
+		t.Fatalf("expected file claim once scan is clean, got %#v", claimed)
+	}
+
+	malicious := createTransfer(t, owner, `{"idempotencyKey":"claim-scan-malicious","expiresInSeconds":3600,"claimQuota":1,"items":[{"itemId":"itm-1","fileName":"bad.txt","contentType":"text/plain","size":3}]}`)
+	badUpload := uploadTransferItem(t, owner, malicious.ID, "itm-1", "bad.txt", []byte("bad"))
+	publishedBad := publishTransfer(t, owner, malicious.ID)
+	if err := service.RunAttachmentScan(staticHTTPScanner{result: app.ScanResult{Status: "malicious", Risk: "Test.Sig"}}, badUpload.Attachment.ID); err != nil {
+		t.Fatalf("run malicious scan: %v", err)
+	}
+	badClaim := claimRequest(recipient, publishedBad.Share.Token, "", "op-malicious")
+	assertStatus(t, badClaim, http.StatusForbidden)
+	if code := decodeErrorCode(t, badClaim); code != "scan_not_clean" {
+		t.Fatalf("expected scan_not_clean for malicious attachment, got %q", code)
+	}
 }
 
 // TestTransferClaimQuotaIsAtomicUnderConcurrentClaims drives many simultaneous
@@ -492,12 +536,13 @@ func csrfCredentials(t *testing.T, handler http.Handler) (string, string) {
 // transfer may carry text and files at once, and its text must not be readable
 // without spending a claim just because the batch also declares files.
 func TestTransferMixedSendWithholdsItsTextUntilClaimed(t *testing.T) {
-	_, handler := newTransferTestServer(t)
+	service, handler := newTransferTestServer(t)
 	owner := newHTTPTestClient(t, handler)
 	registerHTTPUser(t, owner, "claim-mixed@example.com", "Owner")
 
 	transfer := createTransfer(t, owner, `{"idempotencyKey":"claim-mixed","expiresInSeconds":3600,"text":"secret caption","items":[{"itemId":"itm-1","fileName":"one.txt","contentType":"text/plain","size":3}]}`)
-	uploadTransferItem(t, owner, transfer.ID, "itm-1", "one.txt", []byte("one"))
+	uploaded := uploadTransferItem(t, owner, transfer.ID, "itm-1", "one.txt", []byte("one"))
+	scanTransferItemClean(t, service, uploaded.Attachment.ID)
 	published := publishTransfer(t, owner, transfer.ID)
 	token := published.Share.Token
 
