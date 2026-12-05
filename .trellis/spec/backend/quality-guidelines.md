@@ -2123,3 +2123,71 @@ if err != nil {
     return err
 }
 ```
+
+## Scenario: Billing Webhook Verification, Renewal Extension, Scheduled Worker Maintenance, And Claim Scan Guard
+
+### 1. Scope / Trigger
+
+- Trigger: Any change touching Stripe/Epusdt webhook parsing, `BuildBillingTransaction`, `worker.Runner` scheduling or retry handling, scheduled account deletion, or `ClaimTransferWithContext` scan gating.
+
+### 2. Signatures
+
+- `epusdtEventType(status string) string` and `verifiedEpusdtWebhookInput(raw []byte)` in `internal/httpserver/server.go`.
+- `BuildBillingTransaction(input BillingTransactionInput, order *Order, user *User)` and `validatePaidOrderWebhookMetadata` in `internal/app/business_transactions.go`.
+- `worker.Config.MaintenanceInterval` (`5m` in `cmd/pastebox/main.go`), `Runner.RunOnce`, `releaseInterruptedJob`, and `releaseInterruptedMail` in `internal/worker/worker.go`.
+- `Service.RunScheduledAccountDeletionsWithContext(ctx)` and `ExecuteAccountDeletionWithContext(ctx, userID)` in `internal/app/accounts.go`.
+- `Service.ensureTransferScanReadyForClaimLocked(ctx, transfer)` in `internal/app/claims.go`.
+
+### 3. Contracts
+
+- Epusdt numeric status codes follow Epusdt protocol: `"1"` -> `epusdt.payment.pending` (append `:pending` to idempotency key so a subsequent `"2"` callback with the same `trade_id` is never deduplicated away), `"2"` -> `epusdt.payment.succeeded`, `"3"` -> `epusdt.payment.expired`.
+- Webhook-driven `"paid"` transitions must verify `payment_status` (`paid` / `no_payment_required`), currency match, and paid amount (`amount_total` >= `order.AmountCents` for Stripe; positive `actualAmount` >= expected USD/USDT within `0.05` decimal tolerance for Epusdt; required in `production`).
+- Renewing an active membership of the **same** `planId` (`user.PlanExpiresAt > now`) extends `user.PlanExpiresAt` by the period duration instead of resetting from `now`.
+- When `MaintenanceInterval > 0`, `worker.Runner` periodically runs `RunScheduledAccountDeletionsWithContext`, `RunCleanupWithContext`, and `RunBillingReconciliationWithContext`. Account deletion marks active attachments `pending_delete` and queues a `cleanup` job so S3 objects are released.
+- `context.DeadlineExceeded` during a worker job or mail delivery schedules a backoff retry up to `MaxAttempts`. Shutdown cancellation (`ctx.Err() != nil` + `context.Canceled`) releases the job/mail back to `pending`/`queued` without consuming permanent failure.
+- File-transfer claims (`POST /api/v1/shares/{token}/claims`) refuse `scanStatus == "pending"` with `409 scan_pending` and `malicious` with `403 scan_not_clean` **before** spending a claim slot.
+- Paste and transfer JSON creation/update routes use `decodePasteBody` (`12 MiB`) so Pro's `10 MiB` `SingleTextBytes` limit is reachable over HTTP.
+- `cloneRuntimeConfig` preserves non-nil empty `[]string{}` on `Registration.AllowedDomains` so clearing allowed domains permits all email domains.
+
+### 4. Validation & Error Matrix
+
+- Epusdt `status="1"` -> HTTP 200 `"ok"`, event recorded under `<tradeId>:pending`, order remains `pending`.
+- Underpaid Stripe or Epusdt webhook -> `400 payment_amount_mismatch`, order remains `pending`.
+- File transfer claimed while `scanStatus == "pending"` -> `409 scan_pending`, `claimed_count` unchanged.
+- 5 wrong 6-digit registration codes or 5 non-empty wrong share passwords -> `429` rate-limit lockout (empty auto-open probes `password=""` never count toward lockout).
+
+### 5. Good/Base/Bad Cases
+
+- Good: Recipient clicks Claim while ClamAV is still scanning, receives `409 scan_pending` without losing the single burn-after-reading slot, and claims cleanly once scan finishes.
+- Base: Worker receives `SIGTERM` mid-scan, returns the job to `pending` via `context.WithoutCancel`, and the replacement container completes the scan.
+- Bad: Mapping Epusdt `status="1"` to paid, using `append([]string(nil), allowedDomains...)` which turns `[]string{}` into `nil`, or counting empty auto-open share probes as failed password guesses.
+
+### 6. Tests Required
+
+- `internal/httpserver/server_test.go`: Epusdt `status="1"` -> `"2"` sequence, underpaid rejection, active-plan renewal extension, 3 MiB Pro text paste, RFC 5987 `Content-Disposition`, OTP & share password lockouts.
+- `internal/httpserver/transfers_claim_test.go`: `TestTransferClaimRefusesPendingOrMaliciousScanWithoutSpendingSlot`.
+- `internal/worker/worker_test.go`: `TestRunnerRetriesDeadlineExceededAndReleasesShutdownCanceledJobs` and `TestRunnerExecutesScheduledMaintenanceOnInterval`.
+- `internal/app/app_test.go`: `TestAccountDeletionMarksAttachmentsPendingDeleteAndScheduledSweepDeletesDueAccounts`.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```go
+// Marks unpaid Epusdt orders as paid and fails jobs permanently on first timeout.
+case "1":
+    return "epusdt.payment.succeeded"
+if job.Attempts >= r.cfg.MaxAttempts || errors.Is(cause, context.DeadlineExceeded) {
+    job.Status = "failed"
+}
+```
+
+#### Correct
+
+```go
+case "2", "paid", "succeeded", "completed", "success":
+    return "epusdt.payment.succeeded"
+case "1", "pending", "waiting", "unpaid":
+    return "epusdt.payment.pending"
+permanent := job.Attempts >= r.cfg.MaxAttempts
+```

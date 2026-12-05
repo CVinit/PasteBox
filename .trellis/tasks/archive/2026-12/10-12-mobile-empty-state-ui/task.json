@@ -1,0 +1,95 @@
+{
+  "id": "mobile-empty-state-ui",
+  "name": "mobile-empty-state-ui",
+  "title": "工作区公共用量、内容卡片与显式选择",
+  "description": "继续原会话已确认第三轮：统计移到侧栏、删除分区介绍和概览、美化内容卡片，并将最近内容改为我的内容。",
+  "status": "completed",
+  "dev_type": "frontend",
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "v",
+  "assignee": "v",
+  "createdAt": "2026-10-12",
+  "completedAt": "2026-12-06",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": "c9281b7445759a0a12d0e7b39e23f3b879b0ea70",
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "web/src/App.tsx",
+    "web/src/styles.css",
+    "web/package.json",
+    "scripts/test-web-workspace-layout.cjs",
+    ".trellis/spec/frontend/quality-guidelines.md"
+  ],
+  "notes": "第三轮代码已提交 c9281b7 并推送 origin/main，GitHub 远端 SHA 已核对；一并推送第二轮 002849b。提交前复跑 31 项测试、类型检查、构建和格式检查通过；复用同源码哈希的 23 组浏览器证据。用户已批准提交推送，实际观感验收未单独确认；任务保留，不归档、不部署。原有无关改动未纳入提交。",
+  "meta": {
+    "verification": {
+      "frontendTests": 25,
+      "typecheck": "passed",
+      "build": "passed",
+      "scopedFormatting": "passed; no new App.tsx formatting diffs",
+      "browser": "12 mobile locale/size cases; 24 desktop locale/view cases; rail persistence; populated selection/create/delete fixtures; five breakpoint widths; direct sample preview",
+      "userAcceptance": "pending",
+      "committed": true,
+      "deployed": false,
+      "secondRound": "passed"
+    },
+    "preview": {
+      "empty": "http://127.0.0.1:5187/app",
+      "content": "http://127.0.0.1:5187/app?preview=content",
+      "readonly": true,
+      "pid": 93450
+    },
+    "thirdRound": {
+      "status": "published_awaiting_user_acceptance",
+      "approvedAt": "2026-10-13",
+      "resumedAt": "2026-10-17",
+      "verification": {
+        "frontendTests": 31,
+        "typecheck": "passed",
+        "build": "passed",
+        "formatting": "passed; no new App.tsx formatting deltas",
+        "browserCases": 23,
+        "browser": "passed; isolated Chrome 155.0.8059.84, intercepted fixture APIs",
+        "report": "research/third-round-ui-verification.zh-CN.md",
+        "sourceSha256": {
+          "app": "da7e6d435aea847fd086db3ec2c847c1279c9c8b3eb0beb205f87d22e102b73e",
+          "styles": "a22c770d25f80e79fc03fd66d1d9634cb80eb9c88e03d9722d225ac14d1474c4",
+          "tests": "a86d5435ce9d105056a89b21ca8506eff463a55ef78a23af8530b77324b20ce5"
+        }
+      },
+      "userAcceptance": "pending",
+      "changedFiles": [
+        "web/src/App.tsx",
+        "web/src/styles.css",
+        "scripts/test-web-workspace-layout.cjs",
+        ".trellis/spec/frontend/quality-guidelines.md"
+      ],
+      "committed": true,
+      "pushed": true,
+      "deployed": false,
+      "commit": "c9281b7445759a0a12d0e7b39e23f3b879b0ea70",
+      "remoteMain": "c9281b7445759a0a12d0e7b39e23f3b879b0ea70",
+      "publicationApproval": "用户明确要求提交并推送",
+      "publicationChecks": {
+        "commit": "c9281b7445759a0a12d0e7b39e23f3b879b0ea70",
+        "remoteMain": "c9281b7445759a0a12d0e7b39e23f3b879b0ea70",
+        "remoteVerified": true,
+        "frontendTests": 31,
+        "typecheck": "passed",
+        "build": "passed",
+        "formatting": "passed",
+        "browserEvidence": "reused prior passed 23-case receipt with exact committed-source SHA-256",
+        "deployed": false,
+        "archived": false,
+        "time": "2026-10-17T08:57:13.633737+00:00"
+      }
+    }
+  }
+}

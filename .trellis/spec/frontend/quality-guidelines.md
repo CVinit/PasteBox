@@ -1023,3 +1023,62 @@ if (gate === "open" && unlocked) {
   return <UnlockedShareView share={unlocked} />;
 }
 ```
+
+## Scenario: Unified Workspace Search, Upload Progress Fill, Guest Turnstile, And Static Sync Hygiene
+
+### 1. Scope / Trigger
+
+- Trigger: Changes to workspace search/filter chrome (`#workspace-tools`), `.send-queue-bar`, `GuestWorkbench` Turnstile gating, `Billing` redemption UI, `Settings` OAuth unlinking, or `Makefile` `sync-static`.
+
+### 2. Signatures
+
+- `showWorkspaceSearch = view === "inbox" || view === "sends" || view === "shared"` in `web/src/App.tsx`.
+- `.send-queue-bar > span, .send-queue-bar > div` (`display: block`) in `web/src/styles.css`.
+- `GuestWorkbench` (`turnstileSiteKey?: string`), `redeemMembershipCode()`, and generic `unlinkOAuth(provider)` in `web/src/App.tsx`.
+- `sync-static` target in `Makefile`.
+
+### 3. Contracts
+
+- `header.topbar#workspace-tools` renders on `inbox`, `sends`, and `shared`. `inbox` exposes both keyword search and the content-type `<select>` filter (`searchParams(query, filter, tagFilter)`); `sends` and `shared` filter client-side (`filteredSendRecords`, `filteredShares`) without re-fetching backend lists on each keystroke.
+- `SendQueueList` renders `<span style={{ width }} />` inside `.send-queue-bar`; CSS must style `> span` with `display: block` so per-file upload progress is visible.
+- When `guestUploads.requireTurnstile` is enabled, `GuestWorkbench` renders `<TurnstileWidget>` using `catalog.registration.turnstileSiteKey`, disables send triggers until a token is obtained, and passes `turnstileToken` on `createGuestTransfer`.
+- `Billing` exposes a membership redemption code input wired to `client.redeemCode`, and `Settings` renders localized provider names and `Unlink` buttons for both Google and GitHub OAuth.
+- `make sync-static` must `rm -rf internal/httpserver/static` before copying `web/dist/.` so stale hashed bundles never accumulate in `//go:embed static`.
+
+### 4. Validation & Error Matrix
+
+- Typing in `sends` or `shared` search -> filters records client-side and shows localized `noMatchingResults` when empty.
+- Switching views -> resets `query` to `""`.
+- `guestUploads.requireTurnstile == true` without token -> send button disabled until Turnstile callback supplies token.
+- `make build` -> `internal/httpserver/static/assets/` contains only the current CSS and JS bundles.
+
+### 5. Good/Base/Bad Cases
+
+- Good: All three content views (`inbox`, `sends`, `shared`) provide search while `billing`, `settings`, and `admin` stay uncluttered.
+- Base: `refreshAuthed` keeps `(query, filter, tagFilter)` parameters compatible with `scripts/test-web-workspace-layout.cjs` VM evaluation.
+- Bad: Styling only `.send-queue-bar > div` while JSX renders `<span>`, or running `cp -R web/dist/. internal/httpserver/static/` without cleaning old hashed assets.
+
+### 6. Tests Required
+
+- `scripts/test-web-workspace-layout.cjs`: assert `showWorkspaceSearch` includes `inbox`, `sends`, and `shared`; `.send-queue-bar > span` sets `display: block`; `redeemCode`, `unlinkGithub`, and `setGuestTurnstileToken` are wired.
+- Run `make test-web`, `node scripts/check-web-launch-surfaces.mjs`, and `make build`.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```css
+/* Span child stays inline with 0px height, making upload progress invisible. */
+.send-queue-bar > div { height: 100%; background: var(--accent); }
+```
+
+#### Correct
+
+```css
+.send-queue-bar > span,
+.send-queue-bar > div {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+```
