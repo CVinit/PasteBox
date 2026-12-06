@@ -1,0 +1,181 @@
+import { KeyRound, LifeBuoy } from "lucide-react";
+import {
+  formatBytes,
+  formatDuration,
+  type Order,
+  type PlanCatalog,
+  type Price,
+} from "../../api";
+import { copyFor } from "../../i18n/copy";
+import {
+  orderStatusDetail,
+  paymentProviderOptions,
+} from "../../i18n/statusCopy";
+import type { Locale, PaymentProvider } from "../../types";
+import { Panel } from "../shared/Footers";
+
+export function BillingPanel({
+  catalog,
+  pricesByPlan,
+  orders,
+  locale,
+  busy,
+  redeemCodeInput,
+  onRedeemCodeInput,
+  onRedeemCode,
+  onMakeOrder,
+}: {
+  catalog: PlanCatalog | null;
+  pricesByPlan: Map<string, Price[]>;
+  orders: Order[];
+  locale: Locale;
+  busy: boolean;
+  redeemCodeInput: string;
+  onRedeemCodeInput: (value: string) => void;
+  onRedeemCode: () => void;
+  onMakeOrder: (
+    planId: string,
+    period: string,
+    provider: PaymentProvider,
+  ) => void;
+}) {
+  const t = copyFor(locale);
+  return (
+    <Panel title={t("billing")} meta={t("billingStatusTitle")}>
+      <section className="notice-card">
+        <LifeBuoy size={18} aria-hidden="true" />
+        <div>
+          <strong>{t("billingSupport")}</strong>
+          <span>
+            {t("billingSupportBody")}{" "}
+            <a href="/legal/refund">{t("refundPolicy")}</a>{" "}
+            <a href="/support">{t("support")}</a>.
+          </span>
+        </div>
+      </section>
+      <section className="notice-card">
+        <KeyRound size={18} aria-hidden="true" />
+        <div className="form-grid">
+          <strong>{t("redeemCodeTitle")}</strong>
+          <div className="button-row">
+            <input
+              value={redeemCodeInput}
+              onChange={(event) => onRedeemCodeInput(event.target.value)}
+              placeholder={t("redeemCodePlaceholder")}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              onClick={() => onRedeemCode()}
+              disabled={busy || !redeemCodeInput.trim()}
+            >
+              {t("redeemCodeAction")}
+            </button>
+          </div>
+        </div>
+      </section>
+      {catalog?.pricingVisible !== false ? (
+        <div className="plan-grid">
+          {(catalog?.plans ?? [])
+            .filter(
+              (plan) =>
+                plan.id === "free" ||
+                (pricesByPlan.get(plan.id)?.length ?? 0) > 0,
+            )
+            .map((plan) => (
+              <article className="plan-card" key={plan.id}>
+                <strong>{plan.name}</strong>
+                <span>
+                  {plan.activePasteLimit.toLocaleString()} {t("activePastes")}
+                </span>
+                <dl>
+                  <div>
+                    <dt>{t("storage")}</dt>
+                    <dd>{formatBytes(plan.activeStorageBytes)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("file")}</dt>
+                    <dd>{formatBytes(plan.singleFileBytes)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("retention")}</dt>
+                    <dd>{formatDuration(plan.maxRetentionSeconds)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("traffic")}</dt>
+                    <dd>{formatBytes(plan.dailyShareDownloadBytes)}</dd>
+                  </div>
+                </dl>
+                <div className="price-list">
+                  {(pricesByPlan.get(plan.id) ?? []).flatMap((price) => {
+                    const providers = paymentProviderOptions(price);
+                    if (providers.length === 0) {
+                      return [
+                        <button type="button" key={price.id} disabled>
+                          {t("unavailable")} · {price.period} ·{" "}
+                          {(price.amountCents / 100).toFixed(2)}{" "}
+                          {price.currency}
+                        </button>,
+                      ];
+                    }
+                    return providers.map((option) => (
+                      <button
+                        type="button"
+                        key={`${price.id}-${option.provider}`}
+                        onClick={() =>
+                          onMakeOrder(plan.id, price.period, option.provider)
+                        }
+                      >
+                        {option.label} · {price.period} ·{" "}
+                        {(price.amountCents / 100).toFixed(2)} {price.currency}
+                      </button>
+                    ));
+                  })}
+                </div>
+              </article>
+            ))}
+        </div>
+      ) : null}
+      {orders.map((order) => {
+        const status = orderStatusDetail(order.status, locale);
+        return (
+          <article className="list-card" key={order.id}>
+            <div>
+              <strong>{order.planId}</strong>
+              <span>
+                {order.provider} · {(order.amountCents / 100).toFixed(2)}{" "}
+                {order.currency}
+              </span>
+              <span className="order-status-note">{status.description}</span>
+              {order.status === "pending" ? (
+                <div className="order-payment-info">
+                  {order.checkoutUrl ? (
+                    <a
+                      href={order.checkoutUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {t("openCheckout")}
+                    </a>
+                  ) : null}
+                  {order.address ? (
+                    <span>
+                      {order.chain || "USDT"} {t("paymentAddress")}:{" "}
+                      <code>{order.address}</code>
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            <span className={`order-status order-status--${status.tone}`}>
+              {status.label}
+            </span>
+          </article>
+        );
+      })}
+    </Panel>
+  );
+}
+
+export default BillingPanel;

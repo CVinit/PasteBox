@@ -1,0 +1,78 @@
+import { useState } from "react";
+import { Link2 } from "lucide-react";
+import { client, type ApiError } from "../../api";
+import { transferCopyFor } from "../../i18n/transferCopy";
+import type { Locale } from "../../types";
+import {
+  pickupCodeFromInput,
+  shareTokenFromShareLink,
+} from "../shared/transferHelpers";
+
+export function PickupEntry({ locale }: { locale: Locale }) {
+  const labels = transferCopyFor(locale);
+  const [value, setValue] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // A pasted link already carries its token, so only a typed code needs a
+  // lookup. Both end up on the same share page with the same password and
+  // login rules.
+  async function openEntry() {
+    const token = shareTokenFromShareLink(value);
+    if (token) {
+      window.location.href = `/s/${encodeURIComponent(token)}`;
+      return;
+    }
+    const code = pickupCodeFromInput(value);
+    if (!code) {
+      setMessage(labels.pickupInvalid);
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const resolved = await client.resolvePickupCode(code);
+      window.location.href = `/s/${encodeURIComponent(resolved.token)}`;
+    } catch (error) {
+      const apiError = error as ApiError;
+      setMessage(
+        apiError.status === 429
+          ? labels.pickupRateLimited
+          : labels.pickupInvalid,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="pickup-entry"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void openEntry();
+      }}
+    >
+      <div className="pickup-entry-heading">
+        <strong>{labels.pickupTitle}</strong>
+        <span>{labels.pickupHint}</span>
+      </div>
+      <div className="pickup-entry-row">
+        <input
+          aria-label={labels.pickupPlaceholder}
+          placeholder={labels.pickupPlaceholder}
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setMessage("");
+          }}
+        />
+        <button disabled={busy} type="submit">
+          <Link2 size={16} aria-hidden="true" />
+          {labels.pickupOpen}
+        </button>
+      </div>
+      {message ? <p className="guest-status">{message}</p> : null}
+    </form>
+  );
+}

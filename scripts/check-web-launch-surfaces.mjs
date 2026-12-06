@@ -3,11 +3,25 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const repoRoot = new URL("..", import.meta.url).pathname;
-const appSourcePath = join(repoRoot, "web/src/App.tsx");
-const apiSourcePath = join(repoRoot, "web/src/api.ts");
+const srcRoot = join(repoRoot, "web/src");
+const appSourcePath = join(srcRoot, "App.tsx");
+const apiSourcePath = join(srcRoot, "api.ts");
 const distPath = join(repoRoot, "web/dist");
 const distAssetsPath = join(distPath, "assets");
 const distIndexPath = join(distPath, "index.html");
+
+function collectSourceFiles(dir) {
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectSourceFiles(fullPath));
+    } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+      results.push(fullPath);
+    }
+  }
+  return results.sort();
+}
 
 function fail(message) {
   console.error(`web launch surface check failed: ${message}`);
@@ -33,7 +47,10 @@ function requireMatches(label, content, pattern) {
   }
 }
 
-const appSource = requireFile(appSourcePath);
+const appEntrySource = requireFile(appSourcePath);
+const appSource = collectSourceFiles(srcRoot)
+  .map((filePath) => readFileSync(filePath, "utf8"))
+  .join("\n");
 const apiSource = requireFile(apiSourcePath);
 const distIndex = requireFile(distIndexPath);
 
@@ -160,8 +177,8 @@ requireIncludes("web/src/App.tsx registration email code payload", appSource, "e
 for (const copy of ["简体中文", "繁體中文", "Español", "Crea una entrega segura."]) {
   requireIncludes("production JS bundle multilingual copy", bundle, copy);
 }
-requireIncludes("web/src/App.tsx public share route priority", appSource, "if (publicShareToken)");
-if (appSource.includes("if (!user && publicShareToken)")) {
+requireIncludes("web/src/App.tsx public share route priority", appEntrySource, "if (publicShareToken)");
+if (appEntrySource.includes("if (!user && publicShareToken)")) {
   fail("web/src/App.tsx only renders public share routes for anonymous users");
 }
 requireMatches("web/src/App.tsx support contact mailto rendering", appSource, /mailto:\$\{contacts\.supportEmail\}/);

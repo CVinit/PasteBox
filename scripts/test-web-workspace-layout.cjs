@@ -8,13 +8,31 @@ const ts = require("../web/node_modules/typescript");
 const postcss = require("../web/node_modules/postcss");
 
 const root = path.resolve(__dirname, "..");
-const app = ts.createSourceFile(
-  "App.tsx",
-  fs.readFileSync(path.join(root, "web/src/App.tsx"), "utf8"),
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TSX,
+function collectWebSourceFiles(dir) {
+  const files = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectWebSourceFiles(fullPath));
+    } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+      files.push(fullPath);
+    }
+  }
+  return files.sort();
+}
+
+const sourceFiles = collectWebSourceFiles(path.join(root, "web/src")).map(
+  (filePath) =>
+    ts.createSourceFile(
+      path.relative(path.join(root, "web/src"), filePath),
+      fs.readFileSync(filePath, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    ),
 );
+const allSourcesText = sourceFiles.map((sf) => sf.getText()).join("\n");
+const app = { getText: () => allSourcesText };
 const css = postcss.parse(
   fs.readFileSync(path.join(root, "web/src/styles.css"), "utf8"),
 );
@@ -43,13 +61,19 @@ function nodesWhere(predicate) {
     if (predicate(node)) result.push(node);
     ts.forEachChild(node, visit);
   }
-  visit(app);
+  for (const sf of sourceFiles) {
+    visit(sf);
+  }
   return result;
+}
+
+function nodeText(node) {
+  return node.getText(node.getSourceFile());
 }
 
 function initializer(name) {
   const [node] = nodesWhere(
-    (node) => ts.isVariableDeclaration(node) && node.name.getText(app) === name,
+    (node) => ts.isVariableDeclaration(node) && nodeText(node.name) === name,
   );
   assert.ok(node?.initializer, `${name} must exist in the production source`);
   return node.initializer;
@@ -58,7 +82,7 @@ function initializer(name) {
 function jsxAttribute(node, name) {
   return node.attributes.properties.find(
     (attribute) =>
-      ts.isJsxAttribute(attribute) && attribute.name.getText(app) === name,
+      ts.isJsxAttribute(attribute) && nodeText(attribute.name) === name,
   )?.initializer;
 }
 
@@ -66,7 +90,7 @@ function element(tag, className) {
   const [node] = nodesWhere(
     (node) =>
       (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      node.tagName.getText(app) === tag &&
+      nodeText(node.tagName) === tag &&
       jsxAttribute(node, "className")?.text === className,
   );
   assert.ok(node, `${tag}.${className} must exist`);
@@ -74,7 +98,8 @@ function element(tag, className) {
 }
 
 function evaluate(code, context = {}) {
-  const compiled = ts.transpileModule(`(${code})`, {
+  const normalized = code.replace(/^\s*export\s+(?:default\s+)?/, "");
+  const compiled = ts.transpileModule(`(${normalized})`, {
     fileName: "extracted.tsx",
     compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
   }).outputText;
@@ -99,7 +124,7 @@ test("workspace introductions, overview state and their obsolete styles are remo
       (node) =>
         ts.isVariableDeclaration(node) &&
         ["overviewOpen", "viewSummary", "viewSummaries"].some((name) =>
-          node.name.getText(app).includes(name),
+          node.name.getText().includes(name),
         ),
     ).length,
     0,
@@ -121,9 +146,9 @@ test("four account metrics appear once inside the sidebar plan panel", () => {
     1,
   );
   const quota = element("section", "quota-panel").parent;
-  assert.ok(quota.getText(app).includes(usage.getText(app)));
-  assert.ok(quota.getText(app).includes("workspaceStats.map"));
-  assert.ok(!quota.getText(app).includes("formatBytes(storageUsed)"));
+  assert.ok(quota.getText().includes(usage.getText()));
+  assert.ok(quota.getText().includes("workspaceStats.map"));
+  assert.ok(!quota.getText().includes("formatBytes(storageUsed)"));
   let parent = quota.parent;
   while (parent && !ts.isJsxElement(parent)) parent = parent.parent;
   assert.equal(
@@ -131,7 +156,7 @@ test("four account metrics appear once inside the sidebar plan panel", () => {
     "workspace-menu",
   );
   const stats = evaluate(
-    initializer("workspaceStats").arguments[0].getText(app),
+    initializer("workspaceStats").arguments[0].getText(),
     {
       quota: { activePasteCount: 9 },
       pastes: [{ id: "one" }],
@@ -186,7 +211,7 @@ test("mobile menu starts closed and navigation closes it without discarding draf
       ts.isFunctionDeclaration(node) && node.name?.text === "navigateWorkspace",
   );
   const calls = [];
-  evaluate(navigate.getText(app), {
+  evaluate(navigate.getText(), {
     setView: (view) => calls.push(["view", view]),
     setMobileMenuOpen: (value) => calls.push(["menu", value]),
     mobileMenuOpen: true,
@@ -197,7 +222,7 @@ test("mobile menu starts closed and navigation closes it without discarding draf
 
 test("desktop sidebar preference is restored, including a blocked storage fallback", () => {
   const state = initializer("[sidebarCollapsed, setSidebarCollapsed]");
-  const restore = state.arguments[0].getText(app);
+  const restore = state.arguments[0].getText();
   assert.equal(
     evaluate(restore, {
       window: { localStorage: { getItem: () => "true" } },
@@ -262,7 +287,7 @@ test("mobile hiding is scoped to chrome while collapsed desktop keeps an icon ra
 test("mobile menu exposes only existing regions with stable accessible controls", () => {
   const toggle = element("button", "mobile-menu-toggle");
   assert.equal(
-    jsxAttribute(toggle, "aria-expanded").expression.getText(app),
+    jsxAttribute(toggle, "aria-expanded").expression.getText(),
     "mobileMenuOpen",
   );
   assert.equal(
@@ -281,14 +306,14 @@ test("mobile menu exposes only existing regions with stable accessible controls"
   const progress = element("div", "quota-bar");
   assert.equal(jsxAttribute(progress, "role").text, "progressbar");
   assert.equal(
-    jsxAttribute(progress, "aria-valuenow").expression.getText(app),
+    jsxAttribute(progress, "aria-valuenow").expression.getText(),
     "storagePercent",
   );
 });
 
 test("title, text and file staging precede optional tags and send settings", () => {
   const composer = element("section", "composer").parent;
-  const body = composer.getText(app);
+  const body = composer.getText();
   for (const entry of [
     'className="title-input"',
     "<textarea",
@@ -302,7 +327,7 @@ test("title, text and file staging precede optional tags and send settings", () 
 });
 
 test("selected content never falls back to the first record", () => {
-  const lookup = initializer("selectedPaste").arguments[0].getText(app);
+  const lookup = initializer("selectedPaste").arguments[0].getText();
   const pastes = [{ id: "one" }, { id: "two" }];
   for (const selectedPasteId of ["", "missing"]) {
     assert.equal(evaluate(lookup, { pastes, selectedPasteId })(), undefined);
@@ -318,7 +343,7 @@ test("selected content never falls back to the first record", () => {
 });
 
 test("refreshing a populated list does not select it or overwrite an explicit choice", async () => {
-  const callback = initializer("refreshAuthed").arguments[0].getText(app);
+  const callback = initializer("refreshAuthed").arguments[0].getText();
   for (const selectedPasteId of ["", "two"]) {
     let records;
     await evaluate(callback, {
@@ -350,7 +375,7 @@ test("detail panes are conditional and a list without selection has one full-wid
   const panel = element("aside", "side-panel");
   const condition = panel.parent.parent.parent;
   assert.ok(ts.isConditionalExpression(condition));
-  assert.equal(condition.condition.getText(app), "selectedPaste");
+  assert.equal(condition.condition.getText(), "selectedPaste");
   assert.equal(condition.whenFalse.kind, ts.SyntaxKind.NullKeyword);
   for (const width of [375, 980, 1440]) {
     assert.equal(
@@ -363,16 +388,16 @@ test("detail panes are conditional and a list without selection has one full-wid
   const list = nodesWhere(
     (node) =>
       ts.isJsxSelfClosingElement(node) &&
-      node.tagName.getText(app) === "PasteList",
+      node.tagName.getText() === "PasteList",
   )[0];
   assert.equal(
-    jsxAttribute(list, "onSelect").expression.getText(app),
+    jsxAttribute(list, "onSelect").expression.getText(),
     "setSelectedPasteId",
   );
   const setters = nodesWhere(
     (node) =>
       ts.isCallExpression(node) &&
-      node.expression.getText(app) === "setSelectedPasteId",
+      node.expression.getText() === "setSelectedPasteId",
   );
   assert.equal(
     setters.length,
@@ -385,9 +410,9 @@ test("deleting the selected record clears only that choice, and failed deletes k
   const list = nodesWhere(
     (node) =>
       ts.isJsxSelfClosingElement(node) &&
-      node.tagName.getText(app) === "PasteList",
+      node.tagName.getText() === "PasteList",
   )[0];
-  const callback = jsxAttribute(list, "onDelete").expression.getText(app);
+  const callback = jsxAttribute(list, "onDelete").expression.getText();
   for (const [selected, deleted, result, expected] of [
     ["one", "one", undefined, ""],
     ["two", "one", undefined, "two"],
@@ -416,8 +441,8 @@ test("important feedback remains outside foldable workspace controls", () => {
   assert.equal(jsxAttribute(feedback, "role").text, "status");
   for (let parent = feedback.parent; parent; parent = parent.parent) {
     if (ts.isJsxElement(parent)) {
-      assert.notEqual(parent.openingElement.tagName.getText(app), "header");
-      assert.notEqual(parent.openingElement.tagName.getText(app), "details");
+      assert.notEqual(parent.openingElement.tagName.getText(), "header");
+      assert.notEqual(parent.openingElement.tagName.getText(), "details");
     }
   }
 });
@@ -426,12 +451,12 @@ test("session changes clear menu and editor selection", () => {
   const effect = nodesWhere(
     (node) =>
       ts.isCallExpression(node) &&
-      node.expression.getText(app) === "useEffect" &&
-      node.arguments[1]?.getText(app) === "[user?.id]",
+      node.expression.getText() === "useEffect" &&
+      node.arguments[1]?.getText() === "[user?.id]",
   )[0];
   assert.ok(effect, "a new session must start with closed workspace chrome");
   const calls = [];
-  evaluate(effect.arguments[0].getText(app), {
+  evaluate(effect.arguments[0].getText(), {
     setSelectedPasteId: (value) => calls.push(["selected", value]),
     setMobileMenuOpen: (value) => calls.push(["menu", value]),
   })();
@@ -445,16 +470,16 @@ test("attachment-to-selected action is hidden until a record has been clicked", 
   const trigger = nodesWhere(
     (node) =>
       ts.isJsxOpeningElement(node) &&
-      node.tagName.getText(app) === "button" &&
+      node.tagName.getText() === "button" &&
       jsxAttribute(node, "onClick")
-        ?.expression?.getText(app)
+        ?.expression?.getText()
         .includes("document.getElementById(attachInputId)"),
   )[0];
   assert.ok(trigger);
   const condition = trigger.parent.parent.parent.parent;
   assert.ok(ts.isConditionalExpression(condition));
   assert.equal(
-    condition.condition.getText(app),
+    condition.condition.getText(),
     'sendMode === "file" && selectedPaste',
   );
 });
@@ -464,13 +489,13 @@ function functionFromSource(name, context) {
     (node) => ts.isFunctionDeclaration(node) && node.name?.text === name,
   );
   assert.ok(node, `${name} must exist`);
-  return evaluate(node.getText(app), context);
+  return evaluate(node.getText(), context);
 }
 
-const baseCopy = evaluate(initializer("baseCopy").getText(app));
-const translations = evaluate(initializer("copy").getText(app), { baseCopy });
+const baseCopy = evaluate(initializer("baseCopy").getText());
+const translations = evaluate(initializer("copy").getText(), { baseCopy });
 const scanDetail = functionFromSource("attachmentScanDetail", {
-  attachmentScanText: evaluate(initializer("attachmentScanText").getText(app)),
+  attachmentScanText: evaluate(initializer("attachmentScanText").getText()),
   isChineseLocale: (locale) => locale.startsWith("zh"),
 });
 
@@ -796,7 +821,7 @@ test("workspace search bar covers inbox, sends and shared views while fixing pro
   const topbar = element("header", "topbar");
   const conditional = topbar.parent.parent.parent;
   assert.ok(ts.isConditionalExpression(conditional));
-  assert.equal(conditional.condition.getText(app), "showWorkspaceSearch");
+  assert.equal(conditional.condition.getText(), "showWorkspaceSearch");
   assert.equal(conditional.whenFalse.kind, ts.SyntaxKind.NullKeyword);
   assert.match(source, /view === "inbox" \? \(\s*<label className="select-box">/);
   assert.match(source, /records=\{filteredSendRecords\}/);
