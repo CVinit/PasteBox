@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ClipboardCopy,
   FileText,
@@ -8,16 +9,22 @@ import {
 import type { SupportContacts } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import type { Locale, PublicPage } from "../../types";
+import {
+  AppearanceControls,
+  type ThemeMode,
+} from "../shared/AppearanceControls";
 import { publicLinks, publicPageForPath } from "./legalPages";
 
 export function PublicPageScreen({
   page,
   contacts,
   locale,
+  headerControls,
 }: {
   page: PublicPage;
   contacts: SupportContacts | null;
   locale: Locale;
+  headerControls?: ReactNode;
 }) {
   const t = copyFor(locale);
   return (
@@ -38,6 +45,7 @@ export function PublicPageScreen({
           <p>{page.summary}</p>
         </div>
         <div className="public-hero-actions">
+          {headerControls}
           <a className="ghost-button" href="/app">
             <ClipboardCopy size={16} aria-hidden="true" />
             {t("openApp")}
@@ -128,12 +136,34 @@ export default function PublicPageRoute({
   pathname,
   contacts,
   locale,
+  onLocaleChange,
+  theme = "system",
+  onThemeChange,
 }: {
   pathname: string;
   contacts: SupportContacts | null;
   locale: Locale;
+  onLocaleChange?: (locale: Locale) => void;
+  theme?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
 }) {
   const page = publicPageForPath(pathname);
   if (!page) return null;
-  return <PublicPageScreen page={page} contacts={contacts} locale={locale} />;
+  return (
+    <PublicPageScreen
+      contacts={contacts}
+      headerControls={
+        onThemeChange ? (
+          <AppearanceControls
+            locale={locale}
+            onLocaleChange={onLocaleChange}
+            onThemeChange={onThemeChange}
+            theme={theme}
+          />
+        ) : null
+      }
+      locale={locale}
+      page={page}
+    />
+  );
 }

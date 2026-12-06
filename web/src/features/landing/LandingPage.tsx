@@ -15,6 +15,10 @@ import { copyFor } from "../../i18n/copy";
 import { landingContentFor } from "../../i18n/landingCopy";
 import type { Locale, Translate } from "../../types";
 import { PickupEntry } from "../share/PickupEntry";
+import {
+  AppearanceControls,
+  type ThemeMode,
+} from "../shared/AppearanceControls";
 import { PublicFooter } from "../shared/Footers";
 import { GuestWorkbench } from "./GuestWorkbench";
 
@@ -56,11 +60,17 @@ export function LandingPage({
   locale,
   user,
   sessionChecked,
+  onLocaleChange,
+  theme = "system",
+  onThemeChange,
 }: {
   catalog: PlanCatalog | null;
   locale: Locale;
   user: User | null;
   sessionChecked: boolean;
+  onLocaleChange?: (locale: Locale) => void;
+  theme?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
 }) {
   const t = copyFor(locale);
   const content = landingContentFor(locale);
@@ -105,6 +115,15 @@ export function LandingPage({
           {showPricing ? <a href="#pricing">{content.navPricing}</a> : null}
         </nav>
         <div className="landing-actions">
+          {onThemeChange ? (
+            <AppearanceControls
+              locale={locale}
+              onLocaleChange={onLocaleChange}
+              onThemeChange={onThemeChange}
+              showLocale={!user}
+              theme={theme}
+            />
+          ) : null}
           {!sessionChecked ? (
             <span role="status">{t("loadingSession")}</span>
           ) : user ? (

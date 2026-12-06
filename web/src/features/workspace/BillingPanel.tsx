@@ -1,4 +1,4 @@
-import { KeyRound, LifeBuoy } from "lucide-react";
+import { ClipboardCopy, KeyRound, LifeBuoy } from "lucide-react";
 import {
   formatBytes,
   formatDuration,
@@ -13,6 +13,7 @@ import {
 } from "../../i18n/statusCopy";
 import type { Locale, PaymentProvider } from "../../types";
 import { Panel } from "../shared/Footers";
+import { QrCodeSvg } from "../shared/QrCodeSvg";
 
 export function BillingPanel({
   catalog,
@@ -160,10 +161,31 @@ export function BillingPanel({
                     </a>
                   ) : null}
                   {order.address ? (
-                    <span>
-                      {order.chain || "USDT"} {t("paymentAddress")}:{" "}
-                      <code>{order.address}</code>
-                    </span>
+                    <div className="epusdt-payment-box">
+                      <span>
+                        {order.chain || "USDT"} {t("paymentAddress")}:{" "}
+                        <code>{order.address}</code>
+                      </span>
+                      <button
+                        className="ghost-button"
+                        onClick={() =>
+                          void navigator.clipboard?.writeText(
+                            order.address ?? "",
+                          )
+                        }
+                        type="button"
+                      >
+                        <ClipboardCopy aria-hidden="true" size={14} />
+                        {t("copy")}
+                      </button>
+                      <div className="qr-code-card">
+                        <QrCodeSvg
+                          label={t("paymentAddress")}
+                          size={124}
+                          value={order.address}
+                        />
+                      </div>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

@@ -19,7 +19,8 @@ import type {
   TransferQueueItem,
   TransferQueueShare,
 } from "../../transferQueue";
-import type { SendMode } from "../../types";
+import type { Locale, SendMode } from "../../types";
+import { ShareDeliveryExtras } from "./AppearanceControls";
 import {
   claimProgressLine,
   clampClaimQuota,
@@ -146,6 +147,7 @@ export function PickupCodeRow({
 export function SendShareResult({
   copyLabel,
   lineClassName,
+  locale = "en",
   onCopy,
   onCopyCode,
   onReset,
@@ -157,6 +159,7 @@ export function SendShareResult({
 }: {
   copyLabel: string;
   lineClassName: string;
+  locale?: Locale;
   onCopy: (value: string) => void;
   onCopyCode?: (value: string) => void;
   onReset?: () => void;
@@ -192,6 +195,7 @@ export function SendShareResult({
         labels={labels}
         onCopy={onCopyCode ?? onCopy}
       />
+      <ShareDeliveryExtras defaultShowQr locale={locale} url={share.url} />
       <p className={lineClassName}>
         {labels.validUntil} {new Date(share.expiresAt).toLocaleString()}
       </p>

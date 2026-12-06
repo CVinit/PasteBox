@@ -28,6 +28,12 @@ import {
   type User,
 } from "./api";
 import {
+  resolveEffectiveTheme,
+  saveThemeMode,
+  storedThemeMode,
+  type ThemeMode,
+} from "./features/shared/AppearanceControls";
+import {
   authLinkFromLocation,
   authModeForPath,
   clearAuthLinkTokenFromLocation,
@@ -58,6 +64,8 @@ import {
   copyFor,
   localeFor,
   localeFromRequestParams,
+  savePreferredLocale,
+  storedPreferredLocale,
   transferCopyFor,
 } from "./i18n";
 import { useStatusStream } from "./statusSync";
@@ -74,6 +82,7 @@ import {
   defaultShareDraft,
   type AuthLink,
   type Draft,
+  type Locale,
   type PaymentProvider,
   type PublicShareGate,
   type SaveResult,
@@ -94,9 +103,15 @@ const LandingPage = lazy(() => import("./features/landing/LandingPage"));
 const WorkspaceView = lazy(() => import("./features/workspace/WorkspaceView"));
 
 function App() {
+  const [guestLocale, setGuestLocale] = useState<Locale | null>(
+    () => localeFromRequestParams() ?? storedPreferredLocale(),
+  );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() =>
+    storedThemeMode(),
+  );
   const requestLocale = useMemo(
-    () => localeFromRequestParams() ?? browserLocale,
-    [],
+    () => guestLocale ?? browserLocale,
+    [guestLocale],
   );
   const [user, setUser] = useState<User | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -223,14 +238,37 @@ function App() {
   const [supportContacts, setSupportContacts] =
     useState<SupportContacts | null>(null);
   const locale = useMemo(
-    () => localeFor(user?.language ?? requestLocale),
-    [requestLocale, user?.language],
+    () => localeFor(user?.language ?? guestLocale ?? browserLocale),
+    [guestLocale, user?.language],
   );
   const t = useMemo(() => copyFor(locale), [locale]);
   const transferLabels = useMemo(() => transferCopyFor(locale), [locale]);
+  const handleLocaleChange = useCallback((nextLocale: Locale) => {
+    savePreferredLocale(nextLocale);
+    setGuestLocale(nextLocale);
+  }, []);
+  const handleThemeChange = useCallback((nextTheme: ThemeMode) => {
+    saveThemeMode(nextTheme);
+    setThemeMode(nextTheme);
+  }, []);
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+  useEffect(() => {
+    const applyTheme = () => {
+      document.documentElement.dataset.theme = resolveEffectiveTheme(themeMode);
+    };
+    applyTheme();
+    if (themeMode !== "system" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", applyTheme);
+      return () => media.removeEventListener("change", applyTheme);
+    }
+    return undefined;
+  }, [themeMode]);
 
   useEffect(() => {
     if (!shareAccess || shareAccess.share.maxVisits > 0) return;
@@ -362,6 +400,37 @@ function App() {
     ],
   );
   const currentViewLabel = t(view === "shared" ? "shares" : view);
+  useEffect(() => {
+    if (publicShareToken) {
+      const shareTitle = shareAccess?.paste.title?.trim();
+      document.title = shareTitle
+        ? `${shareTitle} - PasteBox`
+        : `${t("sharedPaste")} - PasteBox`;
+      return;
+    }
+    if (publicPageRoute) {
+      document.title = `${t("legalNavigation")} - PasteBox`;
+      return;
+    }
+    if (authRoute) {
+      document.title = `${t(authRoute === "register" ? "register" : "login")} - PasteBox`;
+      return;
+    }
+    if (user && workspaceRoute) {
+      document.title = `${currentViewLabel} - PasteBox`;
+      return;
+    }
+    document.title = `PasteBox - ${t("privateCloudClipboard")}`;
+  }, [
+    authRoute,
+    currentViewLabel,
+    publicPageRoute,
+    publicShareToken,
+    shareAccess?.paste.title,
+    t,
+    user,
+    workspaceRoute,
+  ]);
 
   const pricesByPlan = useMemo(() => {
     const grouped = new Map<string, Price[]>();
@@ -1428,6 +1497,9 @@ function App() {
           pathname={currentPath}
           contacts={supportContacts}
           locale={locale}
+          onLocaleChange={handleLocaleChange}
+          theme={themeMode}
+          onThemeChange={handleThemeChange}
         />
       </Suspense>
     );
@@ -1450,6 +1522,9 @@ function App() {
           live={publicShareStatus.snapshot}
           liveConnection={publicShareStatus.connection}
           locale={locale}
+          onLocaleChange={handleLocaleChange}
+          theme={themeMode}
+          onThemeChange={handleThemeChange}
         />
       </Suspense>
     );
@@ -1481,6 +1556,9 @@ function App() {
           onCancelPasswordReset={cancelPasswordReset}
           registration={catalog?.registration}
           locale={locale}
+          onLocaleChange={handleLocaleChange}
+          theme={themeMode}
+          onThemeChange={handleThemeChange}
         />
       </Suspense>
     );
@@ -1494,6 +1572,9 @@ function App() {
           locale={locale}
           user={user}
           sessionChecked={sessionChecked}
+          onLocaleChange={handleLocaleChange}
+          theme={themeMode}
+          onThemeChange={handleThemeChange}
         />
       </Suspense>
     );
@@ -1601,6 +1682,8 @@ function App() {
         adminRefreshSignal={adminRefreshSignal}
         setMessage={setMessage}
         setCatalog={setCatalog}
+        theme={themeMode}
+        onThemeChange={handleThemeChange}
       />
     </Suspense>
   );

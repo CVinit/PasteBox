@@ -1,6 +1,7 @@
 import type { Locale, Translate } from "../types";
 import { baseCopy } from "./baseCopy";
 import { localeFor } from "./locale";
+import { phase4Copy } from "./phase4Copy";
 
 export const copy: Record<Locale, Record<string, string>> = {
   en: baseCopy.en,
@@ -843,5 +844,10 @@ export const copy: Record<Locale, Record<string, string>> = {
 
 export function copyFor(language?: string): Translate {
   const locale = localeFor(language);
-  return (key: string) => copy[locale][key] ?? copy.en[key] ?? key;
+  return (key: string) =>
+    phase4Copy[locale][key] ??
+    copy[locale][key] ??
+    phase4Copy.en[key] ??
+    copy.en[key] ??
+    key;
 }

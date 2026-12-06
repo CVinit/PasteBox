@@ -1,11 +1,13 @@
-import { Link2 } from "lucide-react";
+import { Download, Link2 } from "lucide-react";
 import {
+  sharedArchiveDownloadPath,
   sharedAttachmentDownloadPath,
   type Paste,
   type Share,
 } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import type { Locale, ShareDraft } from "../../types";
+import { ShareDeliveryExtras } from "../shared/AppearanceControls";
 import { AttachmentDownloadItem, Panel } from "../shared/Footers";
 
 export function ShareBox({
@@ -89,7 +91,16 @@ export function ShareBox({
           {t("open")}
         </button>
       </div>
-      {token ? <code>{token}</code> : null}
+      {token ? (
+        <>
+          <code>{token}</code>
+          <ShareDeliveryExtras
+            locale={locale}
+            title={paste?.title}
+            url={`/s/${encodeURIComponent(token)}`}
+          />
+        </>
+      ) : null}
       {access ? (
         <div className="share-preview">
           <article className="list-card">
@@ -105,6 +116,19 @@ export function ShareBox({
               </span>
             </div>
           </article>
+          {access.paste.attachments.filter(
+            (item) => item.scanStatus === "clean",
+          ).length >= 2 ? (
+            <a
+              className="attachment-link archive-download-link"
+              href={sharedArchiveDownloadPath(access.share.token)}
+            >
+              <span className="attachment-link-main">
+                <Download aria-hidden="true" size={14} />
+                <span>{t("downloadZip")}</span>
+              </span>
+            </a>
+          ) : null}
           {access.paste.attachments.map((attachment) => (
             <AttachmentDownloadItem
               attachment={attachment}

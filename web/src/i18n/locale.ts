@@ -43,3 +43,22 @@ export function browserPreferredLocale(): Locale {
 }
 
 export const browserLocale: Locale = browserPreferredLocale();
+
+export function storedPreferredLocale(): Locale | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = window.localStorage.getItem("pastebox.locale");
+    return saved && saved.trim() ? localeFor(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePreferredLocale(locale: Locale) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem("pastebox.locale", locale);
+  } catch {
+    // Storage may be disabled in private browsing.
+  }
+}

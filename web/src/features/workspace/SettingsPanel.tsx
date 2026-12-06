@@ -11,6 +11,7 @@ import { copyFor } from "../../i18n/copy";
 import { localeFor } from "../../i18n/locale";
 import { supportedLocales, type Locale } from "../../types";
 import { Panel } from "../shared/Footers";
+import { APITokensCard } from "./APITokensCard";
 
 export function SettingsPanel({
   user,
@@ -136,6 +137,7 @@ export function SettingsPanel({
           {t("saveProfile")}
         </button>
       </div>
+      <APITokensCard locale={locale} />
       <section className="notice-card session-card">
         <LogOut size={18} aria-hidden="true" />
         <div>

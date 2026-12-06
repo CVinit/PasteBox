@@ -371,6 +371,56 @@ export function GuestWorkbench({
   const activePanelId = `guest-panel-${mode}`;
   const activeTabId = `guest-tab-${mode}`;
   const modalTitleId = "guest-limit-modal-title";
+  const workbenchPasteRef = useRef({
+    stageGuestImage,
+    stageGuestFiles,
+    switchSendMode,
+    setText,
+  });
+  workbenchPasteRef.current = {
+    stageGuestImage,
+    stageGuestFiles,
+    switchSendMode,
+    setText,
+  };
+
+  useEffect(() => {
+    function handleWindowPaste(event: ClipboardEvent) {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (target?.closest(".guest-workbench-panel")) return;
+      const clipboard = event.clipboardData;
+      if (!clipboard) return;
+      const files = Array.from(clipboard.files);
+      if (files.length > 0) {
+        event.preventDefault();
+        if (files.length === 1 && files[0].type.startsWith("image/")) {
+          workbenchPasteRef.current.switchSendMode("image");
+          void workbenchPasteRef.current.stageGuestImage(files);
+        } else {
+          workbenchPasteRef.current.switchSendMode("file");
+          workbenchPasteRef.current.stageGuestFiles(files);
+        }
+        return;
+      }
+      const pastedText = clipboard.getData("text/plain");
+      if (pastedText && pastedText.trim() !== "") {
+        event.preventDefault();
+        workbenchPasteRef.current.switchSendMode("text");
+        workbenchPasteRef.current.setText(pastedText);
+      }
+    }
+    window.addEventListener("paste", handleWindowPaste);
+    return () => window.removeEventListener("paste", handleWindowPaste);
+  }, []);
 
   return (
     <div className="guest-workbench" aria-label={labels.hint}>
@@ -617,6 +667,7 @@ export function GuestWorkbench({
             copyLabel={labels.copyLink}
             labels={transferLabels}
             lineClassName="guest-status"
+            locale={locale}
             onCopy={(value) => void copyGuestText(value)}
             onCopyCode={(code) =>
               void copyGuestText(code, transferLabels.pickupCodeCopied)
@@ -633,6 +684,7 @@ export function GuestWorkbench({
           copyLabel={labels.copyLink}
           labels={transferLabels}
           lineClassName="guest-status"
+          locale={locale}
           onCopy={(value) => void copyGuestText(value)}
           onCopyCode={(code) =>
             void copyGuestText(code, transferLabels.pickupCodeCopied)

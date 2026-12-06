@@ -1,7 +1,10 @@
 import {
   Suspense,
   lazy,
+  useEffect,
   useId,
+  useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -11,7 +14,9 @@ import {
   Ban,
   ClipboardCopy,
   CreditCard,
+  Download,
   Filter,
+  Image as ImageIcon,
   KeyRound,
   Link2,
   LockKeyhole,
@@ -31,7 +36,9 @@ import {
   X,
 } from "lucide-react";
 import {
+  attachmentDownloadPath,
   client,
+  pasteArchiveDownloadPath,
   type AccountStatusSnapshot,
   type Order,
   type Paste,
@@ -62,7 +69,12 @@ import type {
   View,
   WorkspaceStat,
 } from "../../types";
+import {
+  AppearanceControls,
+  type ThemeMode,
+} from "../shared/AppearanceControls";
 import { Panel, WorkspaceFooter } from "../shared/Footers";
+import { ImageLightbox, RichContentView } from "../shared/RichContentView";
 import {
   SendModeTabs,
   SendQueueList,
@@ -201,6 +213,8 @@ export type WorkspaceViewProps = {
   adminRefreshSignal: number;
   setMessage: (message: string) => void;
   setCatalog: Dispatch<SetStateAction<PlanCatalog | null>>;
+  theme?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
 };
 
 export function WorkspaceView({
@@ -303,11 +317,75 @@ export function WorkspaceView({
   adminRefreshSignal,
   setMessage,
   setCatalog,
+  theme = "system",
+  onThemeChange,
 }: WorkspaceViewProps) {
   const t = copyFor(locale);
   const attachmentInputId = useId();
   const attachInputId = useId();
   const imageInputId = useId();
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
+    null,
+  );
+  const inboxPasteRef = useRef({
+    view,
+    draft,
+    setDraft,
+    switchSendMode,
+    stageSendImage,
+    stageSendFiles,
+  });
+  inboxPasteRef.current = {
+    view,
+    draft,
+    setDraft,
+    switchSendMode,
+    stageSendImage,
+    stageSendFiles,
+  };
+
+  useEffect(() => {
+    function handleWindowPaste(event: ClipboardEvent) {
+      if (inboxPasteRef.current.view !== "inbox") return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (target?.closest(".send-panel")) return;
+      const clipboard = event.clipboardData;
+      if (!clipboard) return;
+      const files = Array.from(clipboard.files);
+      if (files.length > 0) {
+        event.preventDefault();
+        if (files.length === 1 && files[0].type.startsWith("image/")) {
+          inboxPasteRef.current.switchSendMode("image");
+          void inboxPasteRef.current.stageSendImage(files);
+        } else {
+          inboxPasteRef.current.switchSendMode("file");
+          inboxPasteRef.current.stageSendFiles(files);
+        }
+        return;
+      }
+      const pastedText = clipboard.getData("text/plain");
+      if (pastedText && pastedText.trim() !== "") {
+        event.preventDefault();
+        inboxPasteRef.current.switchSendMode("text");
+        inboxPasteRef.current.setDraft({
+          ...inboxPasteRef.current.draft,
+          text: pastedText,
+        });
+      }
+    }
+    window.addEventListener("paste", handleWindowPaste);
+    return () => window.removeEventListener("paste", handleWindowPaste);
+  }, []);
+
   const panelFallback = (
     <p className="status-line" role="status">
       {t("loadingSession")}
@@ -490,6 +568,15 @@ export function WorkspaceView({
               <span style={{ width: `${storagePercent}%` }} />
             </div>
           </section>
+
+          {onThemeChange ? (
+            <AppearanceControls
+              locale={locale}
+              onThemeChange={onThemeChange}
+              showLocale={false}
+              theme={theme}
+            />
+          ) : null}
 
           <button
             aria-label={t("logout")}
@@ -830,6 +917,7 @@ export function WorkspaceView({
                     copyLabel={t("copy")}
                     labels={transferLabels}
                     lineClassName="status-line"
+                    locale={locale}
                     onCopy={(value) =>
                       void navigator.clipboard?.writeText(value)
                     }
@@ -888,6 +976,46 @@ export function WorkspaceView({
                 onFilterTag={setTagFilter}
                 activeTag={tagFilter}
                 locale={locale}
+                renderFooterActions={(paste) => {
+                  const cleanOrPendingCount = paste.attachments.filter(
+                    (item) => item.scanStatus !== "malicious",
+                  ).length;
+                  const firstImage = paste.attachments.find(
+                    (item) =>
+                      item.contentType.startsWith("image/") &&
+                      item.scanStatus !== "malicious",
+                  );
+                  if (cleanOrPendingCount < 2 && !firstImage) return null;
+                  return (
+                    <>
+                      {cleanOrPendingCount >= 2 ? (
+                        <a
+                          className="attachment-link archive-download-link"
+                          href={pasteArchiveDownloadPath(paste.id)}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <Download aria-hidden="true" size={14} />
+                          <span>{t("downloadZip")}</span>
+                        </a>
+                      ) : null}
+                      {firstImage ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setLightbox({
+                              src: attachmentDownloadPath(firstImage.id),
+                              alt: firstImage.fileName,
+                            });
+                          }}
+                        >
+                          <ImageIcon aria-hidden="true" size={14} />
+                          {t("zoomImage")}
+                        </button>
+                      ) : null}
+                    </>
+                  );
+                }}
               />
               {selectedPaste ? (
                 <aside className="side-panel" aria-label={t("edit")}>
@@ -915,6 +1043,13 @@ export function WorkspaceView({
                     onKeepRemote={() => setRemoteDraftNotice("")}
                     locale={locale}
                   />
+                  {selectedPaste.text.trim() !== "" ? (
+                    <RichContentView
+                      locale={locale}
+                      text={selectedPaste.text}
+                      title={selectedPaste.title}
+                    />
+                  ) : null}
                   <ShareBox
                     paste={selectedPaste}
                     draft={shareDraft}
@@ -1070,6 +1205,14 @@ export function WorkspaceView({
         ) : null}
         <WorkspaceFooter locale={locale} />
       </section>
+      {lightbox ? (
+        <ImageLightbox
+          alt={lightbox.alt}
+          locale={locale}
+          onClose={() => setLightbox(null)}
+          src={lightbox.src}
+        />
+      ) : null}
     </main>
   );
 }

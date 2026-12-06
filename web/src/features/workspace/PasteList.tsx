@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ClipboardCopy,
   Clock3,
@@ -33,6 +34,7 @@ export function PasteList({
   onFilterTag,
   activeTag,
   locale,
+  renderFooterActions,
 }: {
   pastes: Paste[];
   selectedId: string;
@@ -44,6 +46,7 @@ export function PasteList({
   onFilterTag: (tag: string) => void;
   activeTag: string;
   locale: Locale;
+  renderFooterActions?: (paste: Paste) => ReactNode;
 }) {
   const t = copyFor(locale);
   return (
@@ -191,6 +194,7 @@ export function PasteList({
                 ))}
               </div>
             ) : null}
+            {renderFooterActions ? renderFooterActions(paste) : null}
             {paste.attachments.map((attachment) => (
               <AttachmentDownloadItem
                 attachment={attachment}

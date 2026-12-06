@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Ban,
   ClipboardCopy,
   Clock3,
+  Download,
   FileText,
   Image as ImageIcon,
   KeyRound,
@@ -12,6 +13,7 @@ import {
 import {
   formatBytes,
   formatDuration,
+  sharedArchiveDownloadPath,
   sharedAttachmentDownloadPath,
   type Paste,
   type Share,
@@ -23,7 +25,13 @@ import { attachmentScanDetail } from "../../i18n/statusCopy";
 import { transferCopyFor } from "../../i18n/transferCopy";
 import type { SyncConnection } from "../../statusSync";
 import type { Locale, PublicShareGate } from "../../types";
+import {
+  AppearanceControls,
+  ShareDeliveryExtras,
+  type ThemeMode,
+} from "../shared/AppearanceControls";
 import { AttachmentDownloadItem, PublicFooter } from "../shared/Footers";
+import { ImageLightbox, RichContentView } from "../shared/RichContentView";
 import { ConnectionBadge } from "../shared/TransferControls";
 import {
   terminalSendState,
@@ -31,21 +39,7 @@ import {
 } from "../shared/transferHelpers";
 import { TransferClaimPanel } from "./TransferClaimPanel";
 
-export function PublicShareScreen({
-  gate,
-  password,
-  access,
-  message,
-  busy,
-  claimBusy,
-  onPassword,
-  onOpen,
-  onClaim,
-  onCompleteClaim,
-  live,
-  liveConnection,
-  locale,
-}: {
+export type PublicShareScreenProps = {
   gate: PublicShareGate;
   password: string;
   access: {
@@ -63,7 +57,33 @@ export function PublicShareScreen({
   live: TransferStatusSnapshot | null;
   liveConnection: SyncConnection;
   locale: Locale;
-}) {
+  headerControls?: ReactNode;
+  shareActions?: ReactNode;
+  archiveDownloadNode?: ReactNode;
+  renderTextBody?: (text: string, title: string) => ReactNode;
+  onZoomImage?: (src: string, alt: string) => void;
+};
+
+export function PublicShareScreen({
+  gate,
+  password,
+  access,
+  message,
+  busy,
+  claimBusy,
+  onPassword,
+  onOpen,
+  onClaim,
+  onCompleteClaim,
+  live,
+  liveConnection,
+  locale,
+  headerControls,
+  shareActions,
+  archiveDownloadNode,
+  renderTextBody,
+  onZoomImage,
+}: PublicShareScreenProps) {
   const t = copyFor(locale);
   const transferLabels = transferCopyFor(locale);
   // The channel is the authority on what can still be claimed. The page's own
@@ -102,9 +122,12 @@ export function PublicShareScreen({
               <span>{t("sharedPaste")}</span>
             </div>
           </a>
-          <a className="ghost-button public-share-home" href="/">
-            {t("backToPickup")}
-          </a>
+          <div className="public-share-nav-right">
+            {headerControls}
+            <a className="ghost-button public-share-home" href="/">
+              {t("backToPickup")}
+            </a>
+          </div>
         </div>
 
         {!access && gate === "loading" ? (
@@ -238,10 +261,16 @@ export function PublicShareScreen({
                 {transferStateLabel(endedState, transferLabels)}
               </p>
             ) : null}
+            {shareActions}
             {!endedState && access.paste.text ? (
-              <pre>{access.paste.text}</pre>
+              renderTextBody ? (
+                renderTextBody(access.paste.text, access.paste.title)
+              ) : (
+                <pre>{access.paste.text}</pre>
+              )
             ) : null}
             <div className="share-preview">
+              {!endedState && archiveDownloadNode ? archiveDownloadNode : null}
               {endedState ? null : access.transfer &&
                 !access.transfer.claimed ? (
                 // Until the recipient claims, the batch is listed but not
@@ -303,6 +332,9 @@ export function PublicShareScreen({
                         <img
                           alt={attachment.fileName}
                           className="shared-image"
+                          onClick={() =>
+                            onZoomImage?.(href, attachment.fileName)
+                          }
                           src={href}
                         />
                       ) : null}
@@ -320,4 +352,78 @@ export function PublicShareScreen({
   );
 }
 
-export default PublicShareScreen;
+export default function PublicShareRoute({
+  onLocaleChange,
+  theme = "system",
+  onThemeChange,
+  ...props
+}: PublicShareScreenProps & {
+  onLocaleChange?: (locale: Locale) => void;
+  theme?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
+}) {
+  const t = copyFor(props.locale);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
+    null,
+  );
+  const access = props.access;
+  const cleanCount =
+    access?.paste.attachments.filter((item) => item.scanStatus === "clean")
+      .length ?? 0;
+  const canDownloadBatch =
+    Boolean(access) &&
+    (!access?.transfer || access.transfer.claimed) &&
+    cleanCount >= 2;
+
+  return (
+    <>
+      <PublicShareScreen
+        {...props}
+        archiveDownloadNode={
+          canDownloadBatch && access ? (
+            <a
+              className="attachment-link archive-download-link"
+              href={sharedArchiveDownloadPath(access.share.token)}
+            >
+              <span className="attachment-link-main">
+                <Download aria-hidden="true" size={14} />
+                <span>{t("downloadZip")}</span>
+              </span>
+            </a>
+          ) : null
+        }
+        headerControls={
+          onThemeChange ? (
+            <AppearanceControls
+              locale={props.locale}
+              onLocaleChange={onLocaleChange}
+              onThemeChange={onThemeChange}
+              theme={theme}
+            />
+          ) : null
+        }
+        onZoomImage={(src, alt) => setLightbox({ src, alt })}
+        renderTextBody={(text, title) => (
+          <RichContentView locale={props.locale} text={text} title={title} />
+        )}
+        shareActions={
+          access ? (
+            <ShareDeliveryExtras
+              locale={props.locale}
+              title={access.paste.title}
+              url={`/s/${encodeURIComponent(access.share.token)}`}
+            />
+          ) : null
+        }
+      />
+      {lightbox ? (
+        <ImageLightbox
+          alt={lightbox.alt}
+          locale={props.locale}
+          onClose={() => setLightbox(null)}
+          src={lightbox.src}
+        />
+      ) : null}
+    </>
+  );
+}

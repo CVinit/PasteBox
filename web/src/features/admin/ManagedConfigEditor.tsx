@@ -54,7 +54,7 @@ export const managedGroups: Array<{
     id: "payments",
     label: "paymentProviders",
     fields: ["stripeEnabled", "stripe", "epusdtEnabled", "epusdt"],
-    secrets: ["stripeWebhookSecret", "epusdtSecretKey"],
+    secrets: ["stripeSecretKey", "stripeWebhookSecret", "epusdtSecretKey"],
   },
 ];
 
@@ -88,7 +88,7 @@ export function ManagedConfigEditor({
     onChange({ ...cfg, ...value });
   const secret = (label: string, name: keyof ManagedSecretPatch) => (
     <ManagedSecretField
-      configured={view.secrets[name]}
+      configured={Boolean(view.secrets[name])}
       draft={secretDraft}
       label={label}
       name={name}
@@ -413,7 +413,16 @@ export function ManagedConfigEditor({
               />
               Stripe
             </label>
+            {secret(`Stripe ${t("secretKey")}`, "stripeSecretKey")}
             {secret(`Stripe ${t("webhookSecret")}`, "stripeWebhookSecret")}
+            <ManagedTextField
+              label={`Stripe ${t("apiBaseUrl")}`}
+              type="url"
+              value={cfg.stripe.apiBaseUrl ?? ""}
+              onChange={(apiBaseUrl) =>
+                patch({ stripe: { ...cfg.stripe, apiBaseUrl } })
+              }
+            />
             <label className="field-row field-row--wide">
               <span>Stripe {t("checkoutUrl")}</span>
               <textarea
@@ -444,6 +453,14 @@ export function ManagedConfigEditor({
               onChange={(pid) => patch({ epusdt: { ...cfg.epusdt, pid } })}
             />
             {secret(`Epusdt ${t("secretKey")}`, "epusdtSecretKey")}
+            <ManagedTextField
+              label={`Epusdt ${t("apiBaseUrl")}`}
+              type="url"
+              value={cfg.epusdt.apiBaseUrl ?? ""}
+              onChange={(apiBaseUrl) =>
+                patch({ epusdt: { ...cfg.epusdt, apiBaseUrl } })
+              }
+            />
             <ManagedTextField
               label={t("paymentAddress")}
               value={cfg.epusdt.address}

@@ -60,7 +60,11 @@ export function PickupEntry({ locale }: { locale: Locale }) {
       <div className="pickup-entry-row">
         <input
           aria-label={labels.pickupPlaceholder}
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
           placeholder={labels.pickupPlaceholder}
+          spellCheck={false}
           value={value}
           onChange={(event) => {
             setValue(event.target.value);

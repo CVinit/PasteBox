@@ -471,9 +471,10 @@ export type ManagedConfig = {
   devAuthTokens: boolean;
   stripeEnabled: boolean;
   epusdtEnabled: boolean;
-  stripe: { checkoutUrlTemplate: string };
+  stripe: { apiBaseUrl?: string; checkoutUrlTemplate: string };
   epusdt: {
     pid: string;
+    apiBaseUrl?: string;
     checkoutUrlTemplate: string;
     address: string;
     chain: string;
@@ -488,8 +489,28 @@ export type ManagedSecretStatus = {
   turnstileSecretKey: boolean;
   telegramBotToken: boolean;
   smtpPassword: boolean;
+  stripeSecretKey?: boolean;
   stripeWebhookSecret: boolean;
   epusdtSecretKey: boolean;
+};
+
+export type APITokenScope = "send" | "read" | "full";
+
+export type APITokenView = {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  scope: APITokenScope;
+  createdAt: string;
+  expiresAt?: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+  expired: boolean;
+};
+
+export type CreatedAPIToken = {
+  token: string;
+  tokenInfo: APITokenView;
 };
 
 export type ManagedSecretPatch = Partial<
@@ -1150,6 +1171,20 @@ export const client = {
       body: JSON.stringify(body),
     }),
   exportMe: () => api<Record<string, unknown>>("/me/export"),
+  apiTokens: () => api<{ tokens: APITokenView[] }>("/me/tokens"),
+  createAPIToken: (body: {
+    name: string;
+    scope: APITokenScope;
+    expiresInSeconds: number;
+  }) =>
+    api<CreatedAPIToken>("/me/tokens", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  revokeAPIToken: (id: string) =>
+    api<{ status: string }>(`/me/tokens/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
   requestDelete: () => api<User>("/me/delete-request", { method: "POST" }),
   cancelDelete: () => api<User>("/me/delete-cancel", { method: "POST" }),
   executeDelete: () =>
@@ -1338,6 +1373,14 @@ export function sharedAttachmentDownloadPath(
   attachmentID: string,
 ): string {
   return `/api/v1/shares/${encodeURIComponent(token)}/attachments/${encodeURIComponent(attachmentID)}/download`;
+}
+
+export function pasteArchiveDownloadPath(pasteID: string): string {
+  return `/api/v1/pastes/${encodeURIComponent(pasteID)}/attachments/archive.zip`;
+}
+
+export function sharedArchiveDownloadPath(token: string): string {
+  return `/api/v1/shares/${encodeURIComponent(token)}/attachments/archive.zip`;
 }
 
 export function formatBytes(bytes: number): string {

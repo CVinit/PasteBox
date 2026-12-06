@@ -10,6 +10,10 @@ import type { RegistrationConfig } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import { landingContentFor } from "../../i18n/landingCopy";
 import type { AuthFormState, AuthMode, Locale } from "../../types";
+import {
+  AppearanceControls,
+  type ThemeMode,
+} from "../shared/AppearanceControls";
 import { PublicFooter } from "../shared/Footers";
 import { TurnstileWidget } from "../shared/TurnstileWidget";
 import {
@@ -34,6 +38,9 @@ export function AuthScreen({
   onCancelPasswordReset,
   registration,
   locale,
+  onLocaleChange,
+  theme = "system",
+  onThemeChange,
 }: {
   mode: AuthMode;
   auth: AuthFormState;
@@ -51,6 +58,9 @@ export function AuthScreen({
   onCancelPasswordReset: () => void;
   registration?: RegistrationConfig;
   locale: Locale;
+  onLocaleChange?: (locale: Locale) => void;
+  theme?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
 }) {
   const t = copyFor(locale);
   const content = landingContentFor(locale);
@@ -91,6 +101,14 @@ export function AuthScreen({
       </section>
 
       <section className="auth-panel auth-form-panel">
+        {onThemeChange ? (
+          <AppearanceControls
+            locale={locale}
+            onLocaleChange={onLocaleChange}
+            onThemeChange={onThemeChange}
+            theme={theme}
+          />
+        ) : null}
         <div className="auth-mode-tabs" aria-label="Authentication mode">
           <a className={isRegister ? "" : "active"} href="/login">
             {t("login")}
