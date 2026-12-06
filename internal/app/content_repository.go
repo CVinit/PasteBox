@@ -18,6 +18,7 @@ func (s *Service) createPasteLocked(ctx context.Context, paste *Paste) error {
 		}
 	}
 	s.cachePasteLocked(*paste)
+	s.notifyStatusScopes("user:" + paste.UserID)
 	return nil
 }
 
@@ -32,6 +33,7 @@ func (s *Service) updatePasteLocked(ctx context.Context, paste *Paste) error {
 		}
 	}
 	s.cachePasteLocked(*paste)
+	s.notifyStatusScopes("user:" + paste.UserID)
 	return nil
 }
 
@@ -404,6 +406,7 @@ func (s *Service) createShareLocked(ctx context.Context, share *Share) error {
 		// committed insert could reject a row that is already stored and leave
 		// it orphaned.
 		s.cacheShareLocked(*share)
+		s.notifyStatusScopes("user:"+share.UserID, "share:"+share.Token)
 		return nil
 	}
 	if share.PickupCode != "" {
@@ -412,6 +415,7 @@ func (s *Service) createShareLocked(ctx context.Context, share *Share) error {
 		}
 	}
 	s.cacheShareLocked(*share)
+	s.notifyStatusScopes("user:"+share.UserID, "share:"+share.Token)
 	return nil
 }
 
@@ -426,6 +430,7 @@ func (s *Service) updateShareLocked(ctx context.Context, share *Share) error {
 		}
 	}
 	s.cacheShareLocked(*share)
+	s.notifyStatusScopes("user:"+share.UserID, "share:"+share.Token)
 	return nil
 }
 

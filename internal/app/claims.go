@@ -407,6 +407,9 @@ func (s *Service) ClaimTransferWithContext(ctx context.Context, token string, pa
 			return TransferClaimResult{}, claimEndedError()
 		}
 	}
+	if created {
+		s.notifyStatusScopes("user:"+transfer.UserID, "share:"+token)
+	}
 	return s.transferClaimResultLocked(claim, paste), nil
 }
 
@@ -482,5 +485,6 @@ func (s *Service) CompleteTransferClaimWithContext(ctx context.Context, shareTok
 	if err := s.maybeDestroyAfterClaimEndedLocked(ctx, claim); err != nil {
 		return TransferClaimView{}, err
 	}
+	s.notifyStatusScopes("user:"+share.UserID, "share:"+shareToken)
 	return viewTransferClaim(claim), nil
 }

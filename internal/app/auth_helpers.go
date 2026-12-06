@@ -104,6 +104,38 @@ func (s *Service) viewUserWithContext(ctx context.Context, user User) (UserView,
 	return view, nil
 }
 
+func (s *Service) viewUsersWithContext(ctx context.Context, users []User) ([]UserView, error) {
+	if len(users) == 0 {
+		return []UserView{}, nil
+	}
+	if batchStore, ok := s.auth.OAuthIdentities.(BatchOAuthIdentityStore); ok {
+		userIDs := make([]string, 0, len(users))
+		for _, user := range users {
+			userIDs = append(userIDs, user.ID)
+		}
+		byUser, err := batchStore.OAuthIdentitiesByUsers(ctx, userIDs)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]UserView, 0, len(users))
+		for _, user := range users {
+			view := viewUser(&user)
+			view.OAuthProviders = oauthProviderNames(byUser[user.ID])
+			out = append(out, view)
+		}
+		return out, nil
+	}
+	out := make([]UserView, 0, len(users))
+	for _, user := range users {
+		view, err := s.viewUserWithContext(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, view)
+	}
+	return out, nil
+}
+
 func viewUser(user *User) UserView {
 	return UserView{
 		ID:                user.ID,
@@ -129,6 +161,14 @@ func hashPassword(password string) (string, error) {
 	}
 	key := argon2.IDKey([]byte(password), salt, 2, 19*1024, 1, 32)
 	return "argon2id$" + base64.RawURLEncoding.EncodeToString(salt) + "$" + base64.RawURLEncoding.EncodeToString(key), nil
+}
+
+func unloginablePasswordHash() (string, error) {
+	var raw [48]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	return "argon2id$" + base64.RawURLEncoding.EncodeToString(raw[:16]) + "$" + base64.RawURLEncoding.EncodeToString(raw[16:]), nil
 }
 
 func hashSharePassword(password string) (string, error) {

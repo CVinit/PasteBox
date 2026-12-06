@@ -189,6 +189,15 @@ func (s *Service) cacheWebhookEventLocked(event WebhookEvent) *WebhookEvent {
 	}
 	s.webhookEvents = append(s.webhookEvents, &cached)
 	s.webhookEventKeys[cached.IdempotencyKey] = cached.ID
+	if s.ops.WebhookEvents != nil && len(s.webhookEvents) > maxCachedOperationalItems {
+		evictCount := len(s.webhookEvents) - maxCachedOperationalItems
+		for _, old := range s.webhookEvents[:evictCount] {
+			if old != nil {
+				delete(s.webhookEventKeys, old.IdempotencyKey)
+			}
+		}
+		s.webhookEvents = append([]*WebhookEvent(nil), s.webhookEvents[evictCount:]...)
+	}
 	return &cached
 }
 
@@ -354,6 +363,9 @@ func (s *Service) cacheMailLocked(mail Mail) *Mail {
 		}
 	}
 	s.mails = append(s.mails, &cached)
+	if s.ops.Mails != nil && len(s.mails) > maxCachedOperationalItems {
+		s.mails = append([]*Mail(nil), s.mails[len(s.mails)-maxCachedOperationalItems:]...)
+	}
 	return &cached
 }
 

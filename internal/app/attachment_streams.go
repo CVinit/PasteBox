@@ -13,13 +13,91 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"pastebox/internal/plans"
 )
 
-const maxAttachmentUploadBytes int64 = 5 << 30
+const (
+	maxAttachmentUploadBytes int64 = 5 << 30
+	defaultMaxStagingUploads       = 32
+	defaultMaxStagingBytes   int64 = 8 << 30
+)
+
+type uploadStagingLimiter struct {
+	mu         sync.Mutex
+	maxUploads int
+	maxBytes   int64
+	uploads    int
+	bytes      int64
+}
+
+var defaultUploadStaging = &uploadStagingLimiter{
+	maxUploads: defaultMaxStagingUploads,
+	maxBytes:   defaultMaxStagingBytes,
+}
+
+func (l *uploadStagingLimiter) acquireUpload() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.maxUploads > 0 && l.uploads >= l.maxUploads {
+		return false
+	}
+	l.uploads++
+	return true
+}
+
+func (l *uploadStagingLimiter) reserveBytes(n int64) bool {
+	if n <= 0 {
+		return true
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.maxBytes > 0 && l.bytes+n > l.maxBytes {
+		return false
+	}
+	l.bytes += n
+	return true
+}
+
+func (l *uploadStagingLimiter) release(bytes int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.uploads > 0 {
+		l.uploads--
+	}
+	l.bytes -= bytes
+	if l.bytes < 0 {
+		l.bytes = 0
+	}
+}
+
+func setUploadStagingLimitsForTest(maxUploads int, maxBytes int64) func() {
+	defaultUploadStaging.mu.Lock()
+	prevUploads := defaultUploadStaging.maxUploads
+	prevBytes := defaultUploadStaging.maxBytes
+	defaultUploadStaging.maxUploads = maxUploads
+	defaultUploadStaging.maxBytes = maxBytes
+	defaultUploadStaging.mu.Unlock()
+	return func() {
+		defaultUploadStaging.mu.Lock()
+		defaultUploadStaging.maxUploads = prevUploads
+		defaultUploadStaging.maxBytes = prevBytes
+		defaultUploadStaging.mu.Unlock()
+	}
+}
+
+func uploadBusyError() *Error {
+	return &Error{
+		Status:            http.StatusServiceUnavailable,
+		Code:              "upload_busy",
+		Message:           "upload staging capacity reached",
+		RetryAfterSeconds: 5,
+	}
+}
 
 type PreparedAttachmentUpload struct {
 	FileName    string
@@ -29,8 +107,11 @@ type PreparedAttachmentUpload struct {
 	ImageWidth  int
 	ImageHeight int
 
-	file *os.File
-	path string
+	file            *os.File
+	path            string
+	staging         *uploadStagingLimiter
+	stagedBytes     int64
+	stagingReleased bool
 }
 
 type AttachmentUploadPreflight struct {
@@ -41,9 +122,107 @@ type AttachmentUploadPreflight struct {
 }
 
 type AttachmentDownload struct {
-	Attachment AttachmentView
-	Body       io.ReadCloser
-	Size       int64
+	Attachment   AttachmentView
+	Body         io.ReadCloser
+	Size         int64
+	TotalSize    int64
+	ContentRange string
+	ETag         string
+	Partial      bool
+	RedirectURL  string
+}
+
+type RangeNotSatisfiableError struct {
+	TotalSize int64
+}
+
+func (e *RangeNotSatisfiableError) Error() string {
+	return "range_not_satisfiable: requested byte range is not satisfiable"
+}
+
+func rangeNotSatisfiable(totalSize int64) error {
+	if totalSize < 0 {
+		totalSize = 0
+	}
+	return errors.Join(
+		E(http.StatusRequestedRangeNotSatisfiable, "range_not_satisfiable", "requested byte range is not satisfiable"),
+		&RangeNotSatisfiableError{TotalSize: totalSize},
+	)
+}
+
+type byteRangeSpec struct {
+	valid     bool
+	start     int64
+	end       int64
+	length    int64
+	totalSize int64
+}
+
+func (r byteRangeSpec) headerValue() string {
+	if !r.valid {
+		return ""
+	}
+	return fmt.Sprintf("bytes=%d-%d", r.start, r.end)
+}
+
+func (r byteRangeSpec) contentRangeValue() string {
+	if !r.valid {
+		return ""
+	}
+	return fmt.Sprintf("bytes %d-%d/%d", r.start, r.end, r.totalSize)
+}
+
+func parseByteRange(rangeHeader string, totalSize int64) (byteRangeSpec, error) {
+	trimmed := strings.TrimSpace(rangeHeader)
+	if trimmed == "" || !strings.HasPrefix(trimmed, "bytes=") {
+		return byteRangeSpec{}, nil
+	}
+	rawSpec := strings.TrimSpace(strings.TrimPrefix(trimmed, "bytes="))
+	if rawSpec == "" {
+		return byteRangeSpec{}, rangeNotSatisfiable(totalSize)
+	}
+	if strings.Contains(rawSpec, ",") {
+		return byteRangeSpec{}, nil
+	}
+	parts := strings.SplitN(rawSpec, "-", 2)
+	if len(parts) != 2 {
+		return byteRangeSpec{}, rangeNotSatisfiable(totalSize)
+	}
+	startStr := strings.TrimSpace(parts[0])
+	endStr := strings.TrimSpace(parts[1])
+	if startStr == "" && endStr == "" {
+		return byteRangeSpec{}, rangeNotSatisfiable(totalSize)
+	}
+	if totalSize <= 0 {
+		return byteRangeSpec{}, rangeNotSatisfiable(0)
+	}
+	if startStr == "" {
+		suffix, err := strconv.ParseInt(endStr, 10, 64)
+		if err != nil || suffix <= 0 {
+			return byteRangeSpec{}, rangeNotSatisfiable(totalSize)
+		}
+		start := totalSize - suffix
+		if start < 0 {
+			start = 0
+		}
+		end := totalSize - 1
+		return byteRangeSpec{valid: true, start: start, end: end, length: end - start + 1, totalSize: totalSize}, nil
+	}
+	start, err := strconv.ParseInt(startStr, 10, 64)
+	if err != nil || start < 0 || start >= totalSize {
+		return byteRangeSpec{}, rangeNotSatisfiable(totalSize)
+	}
+	end := totalSize - 1
+	if endStr != "" {
+		parsedEnd, err := strconv.ParseInt(endStr, 10, 64)
+		if err != nil || parsedEnd < start {
+			return byteRangeSpec{}, rangeNotSatisfiable(totalSize)
+		}
+		if parsedEnd < end {
+			end = parsedEnd
+		}
+	}
+	return byteRangeSpec{valid: true, start: start, end: end, length: end - start + 1, totalSize: totalSize}, nil
 }
 
 type preparedObjectStorage struct {
@@ -67,14 +246,19 @@ func PrepareAttachmentUploadWithLimit(fileName string, contentType string, body 
 	if maxBytes > maxAttachmentUploadBytes {
 		maxBytes = maxAttachmentUploadBytes
 	}
+	if !defaultUploadStaging.acquireUpload() {
+		return nil, uploadBusyError()
+	}
 	tmp, err := os.CreateTemp("", "pastebox-upload-*")
 	if err != nil {
+		defaultUploadStaging.release(0)
 		return nil, fmt.Errorf("create upload temp file: %w", err)
 	}
 	upload := &PreparedAttachmentUpload{
 		FileName: strings.TrimSpace(fileName),
 		file:     tmp,
 		path:     tmp.Name(),
+		staging:  defaultUploadStaging,
 	}
 	if upload.FileName == "" {
 		upload.FileName = "attachment"
@@ -87,7 +271,7 @@ func PrepareAttachmentUploadWithLimit(fileName string, contentType string, body 
 
 	hash := sha256.New()
 	prefix := &prefixBuffer{limit: 512}
-	size, err := copyAttachmentUpload(tmp, body, hash, prefix, maxBytes)
+	size, err := copyAttachmentUpload(tmp, body, hash, prefix, maxBytes, upload)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +337,11 @@ func (s *Service) PreflightGuestAttachmentUpload(ctx context.Context, token stri
 func (u *PreparedAttachmentUpload) Close() error {
 	if u == nil {
 		return nil
+	}
+	if u.staging != nil && !u.stagingReleased {
+		u.stagingReleased = true
+		u.staging.release(u.stagedBytes)
+		u.stagedBytes = 0
 	}
 	var closeErr error
 	if u.file != nil {
@@ -441,6 +630,14 @@ func (s *Service) OpenAttachment(userID string, attachmentID string) (Attachment
 }
 
 func (s *Service) OpenAttachmentWithContext(ctx context.Context, userID string, attachmentID string) (AttachmentDownload, error) {
+	return s.openAttachment(ctx, userID, attachmentID, "", false)
+}
+
+func (s *Service) OpenAttachmentRangeWithContext(ctx context.Context, userID string, attachmentID string, rangeHeader string, allowPresign bool) (AttachmentDownload, error) {
+	return s.openAttachment(ctx, userID, attachmentID, rangeHeader, allowPresign)
+}
+
+func (s *Service) openAttachment(ctx context.Context, userID string, attachmentID string, rangeHeader string, allowPresign bool) (AttachmentDownload, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -459,49 +656,73 @@ func (s *Service) OpenAttachmentWithContext(ctx context.Context, userID string, 
 		s.mu.Unlock()
 		return AttachmentDownload{}, E(http.StatusForbidden, "malicious_file", "file is blocked")
 	}
+	spec, rangeErr := parseByteRange(rangeHeader, attachment.Size)
+	if rangeErr != nil {
+		s.mu.Unlock()
+		return AttachmentDownload{}, rangeErr
+	}
+	canPresign := allowPresign && s.canPresignDownloadLocked()
 	snapshot := *attachment
 	s.mu.Unlock()
 
-	object, err := s.objectStream(ctx, &snapshot)
+	countDownload := !spec.valid || spec.start == 0 || snapshot.DownloadN == 0
+	if canPresign {
+		if redirectURL, presignErr := s.presignAttachmentURL(ctx, &snapshot); presignErr == nil && redirectURL != "" {
+			return s.finishOwnerDownload(ctx, userID, attachmentID, snapshot, ObjectStream{
+				Body:      io.NopCloser(bytes.NewReader(nil)),
+				Size:      downloadSliceSize(snapshot.Size, spec),
+				TotalSize: snapshot.Size,
+			}, spec, countDownload, redirectURL)
+		}
+	}
+
+	object, err := s.objectStreamRange(ctx, &snapshot, spec)
 	if err != nil {
 		return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
 	}
+	return s.finishOwnerDownload(ctx, userID, attachmentID, snapshot, object, spec, countDownload, "")
+}
 
+func (s *Service) finishOwnerDownload(ctx context.Context, userID string, attachmentID string, snapshot Attachment, object ObjectStream, spec byteRangeSpec, countDownload bool, redirectURL string) (AttachmentDownload, error) {
 	s.mu.Lock()
-	attachment, err = s.attachmentByIDLocked(ctx, attachmentID)
+	attachment, err := s.attachmentByIDLocked(ctx, attachmentID)
 	paste, pasteErr := s.pasteByIDLocked(ctx, snapshot.PasteID)
 	if err != nil || pasteErr != nil || !s.isPasteVisibleLocked(paste) || attachment.UserID != userID || attachment.Status != "active" || attachment.ScanStatus == "malicious" || attachment.ObjectKey != snapshot.ObjectKey {
 		s.mu.Unlock()
 		_ = object.Body.Close()
 		return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment is unavailable")
 	}
-	if atomicStore, ok := s.content.Attachments.(AtomicAttachmentDownloadStore); ok {
-		s.mu.Unlock()
-		updated, updateErr := atomicStore.IncrementAttachmentDownload(ctx, attachmentID)
-		if updateErr != nil {
-			_ = object.Body.Close()
-			return AttachmentDownload{}, updateErr
+	if countDownload {
+		if atomicStore, ok := s.content.Attachments.(AtomicAttachmentDownloadStore); ok {
+			s.mu.Unlock()
+			updated, updateErr := atomicStore.IncrementAttachmentDownload(ctx, attachmentID)
+			if updateErr != nil {
+				_ = object.Body.Close()
+				return AttachmentDownload{}, updateErr
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			attachment, err = s.attachmentByIDLocked(ctx, attachmentID)
+			paste, pasteErr = s.pasteByIDLocked(ctx, snapshot.PasteID)
+			if err != nil || pasteErr != nil || !s.isPasteVisibleLocked(paste) || attachment.UserID != userID || attachment.Status != "active" || attachment.ScanStatus == "malicious" || attachment.ObjectKey != snapshot.ObjectKey {
+				_ = object.Body.Close()
+				return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
+			}
+			if updated.DownloadN > attachment.DownloadN {
+				attachment = s.cacheAttachmentLocked(updated)
+			}
+			return buildAttachmentDownload(attachment, object.Body, object, spec, redirectURL), nil
 		}
-		s.mu.Lock()
 		defer s.mu.Unlock()
-		attachment, err = s.attachmentByIDLocked(ctx, attachmentID)
-		paste, pasteErr = s.pasteByIDLocked(ctx, snapshot.PasteID)
-		if err != nil || pasteErr != nil || !s.isPasteVisibleLocked(paste) || attachment.UserID != userID || attachment.Status != "active" || attachment.ScanStatus == "malicious" || attachment.ObjectKey != snapshot.ObjectKey {
+		attachment.DownloadN++
+		if err := s.updateAttachmentLocked(ctx, attachment); err != nil {
 			_ = object.Body.Close()
-			return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
+			return AttachmentDownload{}, err
 		}
-		if updated.DownloadN > attachment.DownloadN {
-			attachment = s.cacheAttachmentLocked(updated)
-		}
-		return AttachmentDownload{Attachment: viewAttachment(attachment), Body: object.Body, Size: attachment.Size}, nil
+		return buildAttachmentDownload(attachment, object.Body, object, spec, redirectURL), nil
 	}
 	defer s.mu.Unlock()
-	attachment.DownloadN++
-	if err := s.updateAttachmentLocked(ctx, attachment); err != nil {
-		_ = object.Body.Close()
-		return AttachmentDownload{}, err
-	}
-	return AttachmentDownload{Attachment: viewAttachment(attachment), Body: object.Body, Size: attachment.Size}, nil
+	return buildAttachmentDownload(attachment, object.Body, object, spec, redirectURL), nil
 }
 
 // sharedDownloadAuth carries how a shared download was authorized. A
@@ -516,7 +737,9 @@ type sharedDownloadAuth struct {
 	// access grant, which is what authorizes a legacy share download.
 	accessGranted bool
 	// claimToken is the credential of a claim session.
-	claimToken string
+	claimToken   string
+	rangeHeader  string
+	allowPresign bool
 }
 
 func (s *Service) OpenSharedAttachment(token string, password string, attachmentID string, viewerUserID string) (AttachmentDownload, error) {
@@ -537,6 +760,15 @@ func (s *Service) OpenSharedAttachmentWithAccessGrantContext(ctx context.Context
 // share keeps the access grant it has always used.
 func (s *Service) OpenSharedAttachmentWithClaimOrAccessGrantContext(ctx context.Context, token string, claimToken string, accessGranted bool, attachmentID string, viewerUserID string) (AttachmentDownload, error) {
 	return s.openSharedAttachment(ctx, token, "", attachmentID, viewerUserID, sharedDownloadAuth{accessGranted: accessGranted, claimToken: claimToken})
+}
+
+func (s *Service) OpenSharedAttachmentRangeWithClaimOrAccessGrantContext(ctx context.Context, token string, claimToken string, accessGranted bool, attachmentID string, viewerUserID string, rangeHeader string, allowPresign bool) (AttachmentDownload, error) {
+	return s.openSharedAttachment(ctx, token, "", attachmentID, viewerUserID, sharedDownloadAuth{
+		accessGranted: accessGranted,
+		claimToken:    claimToken,
+		rangeHeader:   rangeHeader,
+		allowPresign:  allowPresign,
+	})
 }
 
 func (s *Service) openSharedAttachment(ctx context.Context, token string, password string, attachmentID string, viewerUserID string, auth sharedDownloadAuth) (AttachmentDownload, error) {
@@ -562,7 +794,7 @@ func (s *Service) openSharedAttachment(ctx context.Context, token string, passwo
 		s.mu.Unlock()
 		return AttachmentDownload{}, err
 	}
-	share, paste, err := s.validShareAccessLocked(ctx, token, password, viewerUserID, true, passwordVerified)
+	share, paste, err := s.validShareAccessLocked(ctx, token, password, viewerUserID, false, passwordVerified)
 	if err != nil {
 		s.mu.Unlock()
 		return AttachmentDownload{}, err
@@ -590,9 +822,23 @@ func (s *Service) openSharedAttachment(ctx context.Context, token string, passwo
 		s.mu.Unlock()
 		return AttachmentDownload{}, E(http.StatusForbidden, "scan_not_clean", "public downloads require clean scan status")
 	}
+	spec, rangeErr := parseByteRange(auth.rangeHeader, attachment.Size)
+	if rangeErr != nil {
+		s.mu.Unlock()
+		return AttachmentDownload{}, rangeErr
+	}
+	countDownload := !spec.valid || spec.start == 0 || share.DownloadCount == 0
+	chargedBytes := downloadSliceSize(attachment.Size, spec)
 	owner := s.usersByID[share.UserID]
 	plan, _ := s.planForUserLocked(owner)
 	atomicStore, atomic := s.content.Shares.(AtomicShareStore)
+	if !atomic && share.MaxDownloads > 0 {
+		if (countDownload && share.DownloadCount >= share.MaxDownloads) || (!countDownload && share.DownloadCount > share.MaxDownloads) {
+			s.mu.Unlock()
+			return AttachmentDownload{}, E(http.StatusGone, "download_limit_reached", "share download limit reached")
+		}
+	}
+	canPresign := auth.allowPresign && transfer == nil && s.canPresignDownloadLocked()
 	if atomic {
 		shareID := share.ID
 		ownerID := share.UserID
@@ -600,11 +846,37 @@ func (s *Service) openSharedAttachment(ctx context.Context, token string, passwo
 		snapshot := *attachment
 		s.mu.Unlock()
 
-		object, openErr := s.objectStream(ctx, &snapshot)
-		if openErr != nil {
-			return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
+		var (
+			object      ObjectStream
+			redirectURL string
+		)
+		if canPresign {
+			if urlStr, presignErr := s.presignAttachmentURL(ctx, &snapshot); presignErr == nil && urlStr != "" {
+				redirectURL = urlStr
+				object = ObjectStream{
+					Body:      io.NopCloser(bytes.NewReader(nil)),
+					Size:      chargedBytes,
+					TotalSize: snapshot.Size,
+				}
+			}
 		}
-		consumed, updatedAttachment, consumeErr := atomicStore.ConsumeShareDownload(ctx, shareID, snapshot.ID, ownerID, plan.DailyShareDownloadBytes, now)
+		if redirectURL == "" {
+			var openErr error
+			object, openErr = s.objectStreamRange(ctx, &snapshot, spec)
+			if openErr != nil {
+				return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
+			}
+		}
+		var (
+			consumed          Share
+			updatedAttachment Attachment
+			consumeErr        error
+		)
+		if rangedAtomic, ok := atomicStore.(RangedAtomicShareStore); ok {
+			consumed, updatedAttachment, consumeErr = rangedAtomic.ConsumeShareDownloadSlice(ctx, shareID, snapshot.ID, ownerID, chargedBytes, countDownload, plan.DailyShareDownloadBytes, now)
+		} else {
+			consumed, updatedAttachment, consumeErr = atomicStore.ConsumeShareDownload(ctx, shareID, snapshot.ID, ownerID, plan.DailyShareDownloadBytes, now)
+		}
 		if consumeErr != nil {
 			_ = object.Body.Close()
 			if isStoreNotFound(consumeErr) {
@@ -616,31 +888,55 @@ func (s *Service) openSharedAttachment(ctx context.Context, token string, passwo
 		defer s.mu.Unlock()
 		share = s.cacheShareLocked(consumed)
 		attachment = s.cacheAttachmentLocked(updatedAttachment)
-		return AttachmentDownload{Attachment: viewAttachment(attachment), Body: s.sharedDownloadBody(ctx, transfer, token, auth.claimToken, viewerUserID, object.Body), Size: attachment.Size}, nil
+		return buildAttachmentDownload(attachment, s.sharedDownloadBody(ctx, transfer, token, auth.claimToken, viewerUserID, object.Body), object, spec, redirectURL), nil
 	}
 	downloadBytes, err := s.dailyMetricLocked(ctx, share.UserID, "share_download")
 	if err != nil {
 		s.mu.Unlock()
 		return AttachmentDownload{}, err
 	}
-	if downloadBytes+attachment.Size > plan.DailyShareDownloadBytes {
+	if downloadBytes+chargedBytes > plan.DailyShareDownloadBytes {
 		s.mu.Unlock()
 		return AttachmentDownload{}, E(http.StatusForbidden, "daily_download_limit", "daily share download traffic exceeds plan limit")
 	}
 	snapshot := *attachment
 	s.mu.Unlock()
 
-	object, err := s.objectStream(ctx, &snapshot)
-	if err != nil {
-		return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
+	var (
+		object      ObjectStream
+		redirectURL string
+	)
+	if canPresign {
+		if urlStr, presignErr := s.presignAttachmentURL(ctx, &snapshot); presignErr == nil && urlStr != "" {
+			redirectURL = urlStr
+			object = ObjectStream{
+				Body:      io.NopCloser(bytes.NewReader(nil)),
+				Size:      chargedBytes,
+				TotalSize: snapshot.Size,
+			}
+		}
+	}
+	if redirectURL == "" {
+		var openErr error
+		object, openErr = s.objectStreamRange(ctx, &snapshot, spec)
+		if openErr != nil {
+			return AttachmentDownload{}, E(http.StatusGone, "attachment_unavailable", "attachment content is unavailable")
+		}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	share, paste, err = s.validShareAccessLocked(ctx, token, password, viewerUserID, true, passwordVerified)
+	share, paste, err = s.validShareAccessLocked(ctx, token, password, viewerUserID, false, passwordVerified)
 	if err != nil {
 		_ = object.Body.Close()
 		return AttachmentDownload{}, err
+	}
+	countDownload = !spec.valid || spec.start == 0 || share.DownloadCount == 0
+	if share.MaxDownloads > 0 {
+		if (countDownload && share.DownloadCount >= share.MaxDownloads) || (!countDownload && share.DownloadCount > share.MaxDownloads) {
+			_ = object.Body.Close()
+			return AttachmentDownload{}, E(http.StatusGone, "download_limit_reached", "share download limit reached")
+		}
 	}
 	attachment, err = s.attachmentByIDLocked(ctx, attachmentID)
 	if err != nil || attachment.PasteID != paste.ID || attachment.Status != "active" || attachment.ScanStatus != "clean" || attachment.ObjectKey != snapshot.ObjectKey {
@@ -650,18 +946,18 @@ func (s *Service) openSharedAttachment(ctx context.Context, token string, passwo
 	owner = s.usersByID[share.UserID]
 	plan, _ = s.planForUserLocked(owner)
 	downloadBytes, err = s.dailyMetricLocked(ctx, share.UserID, "share_download")
-	if err != nil || downloadBytes+attachment.Size > plan.DailyShareDownloadBytes {
+	if err != nil || downloadBytes+chargedBytes > plan.DailyShareDownloadBytes {
 		_ = object.Body.Close()
 		if err != nil {
 			return AttachmentDownload{}, err
 		}
 		return AttachmentDownload{}, E(http.StatusForbidden, "daily_download_limit", "daily share download traffic exceeds plan limit")
 	}
-	if err := s.commitSharedDownloadLocked(ctx, share, attachment, s.now().UTC()); err != nil {
+	if err := s.commitSharedDownloadSliceLocked(ctx, share, attachment, chargedBytes, countDownload, s.now().UTC()); err != nil {
 		_ = object.Body.Close()
 		return AttachmentDownload{}, err
 	}
-	return AttachmentDownload{Attachment: viewAttachment(attachment), Body: s.sharedDownloadBody(ctx, transfer, token, auth.claimToken, viewerUserID, object.Body), Size: attachment.Size}, nil
+	return buildAttachmentDownload(attachment, s.sharedDownloadBody(ctx, transfer, token, auth.claimToken, viewerUserID, object.Body), object, spec, redirectURL), nil
 }
 
 // sharedDownloadBody wraps the bytes of a transfer-backed download so the
@@ -708,33 +1004,60 @@ func (s *Service) reserveAndStorePreparedObject(ctx context.Context, objectKey s
 		return s.storePreparedObject(ctx, objectKey, upload, stored)
 	}
 	reserveAt := s.now().UTC()
-	var resultErr error
-	resultErr = s.withObjectRefLock(ctx, objectKey, func(lockCtx context.Context, lockedStore AtomicObjectRefStore) error {
+	var ref ObjectRef
+	if err := s.withObjectRefLock(ctx, objectKey, func(lockCtx context.Context, lockedStore AtomicObjectRefStore) error {
 		if lockedStore == nil {
 			lockedStore = atomicStore
 		}
-		ref, err := lockedStore.IncrementObjectRef(lockCtx, ObjectRef{
+		var incErr error
+		ref, incErr = lockedStore.IncrementObjectRef(lockCtx, ObjectRef{
 			ObjectKey: objectKey,
 			Size:      upload.Size,
 			SHA256:    upload.SHA256,
 			CreatedAt: reserveAt,
 			UpdatedAt: reserveAt,
 		})
-		if err != nil {
-			return err
+		if incErr != nil {
+			return incErr
 		}
 		s.mu.Lock()
 		s.objectRefs[objectKey] = ref.RefCount
 		s.mu.Unlock()
-		stored.refReserved = true
-		stored, resultErr = s.storePreparedObject(lockCtx, objectKey, upload, stored)
-		if resultErr == nil {
-			return nil
+		return nil
+	}); err != nil {
+		return stored, err
+	}
+	stored.refReserved = true
+
+	if ref.RefCount > 1 {
+		if exists, err := s.objectExistsWithContext(ctx, objectKey); err == nil && exists {
+			return stored, nil
 		}
-		cleanupErr := s.releaseReservedObjectRefWithStore(lockCtx, lockedStore, stored)
-		return errors.Join(resultErr, cleanupErr)
-	})
-	return stored, resultErr
+	}
+
+	var storeErr error
+	stored, storeErr = s.storePreparedObject(ctx, objectKey, upload, stored)
+	if storeErr == nil {
+		return stored, nil
+	}
+	cleanupErr := s.releaseReservedObjectRef(ctx, stored)
+	return stored, errors.Join(storeErr, cleanupErr)
+}
+
+func (s *Service) objectExistsWithContext(ctx context.Context, key string) (bool, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.objectStore != nil {
+		if statStore, ok := s.objectStore.(StatObjectStore); ok {
+			return statStore.ObjectExists(ctx, key)
+		}
+		return false, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.objects[key]
+	return ok, nil
 }
 
 func (s *Service) releaseReservedObjectRef(ctx context.Context, stored preparedObjectStorage) error {
@@ -885,18 +1208,45 @@ func (s *Service) rollbackPreparedObjectLocked(ctx context.Context, stored prepa
 }
 
 func (s *Service) objectStream(ctx context.Context, attachment *Attachment) (ObjectStream, error) {
+	return s.objectStreamRange(ctx, attachment, byteRangeSpec{})
+}
+
+func (s *Service) objectStreamRange(ctx context.Context, attachment *Attachment, spec byteRangeSpec) (ObjectStream, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if s.objectStore != nil {
+		if spec.valid {
+			if ranged, ok := s.objectStore.(RangedObjectStore); ok {
+				stream, err := ranged.OpenObjectRange(ctx, attachment.ObjectKey, spec.headerValue())
+				if err != nil {
+					return ObjectStream{}, err
+				}
+				if stream.ContentRange == "" {
+					stream.ContentRange = spec.contentRangeValue()
+				}
+				if stream.Size < 0 {
+					stream.Size = spec.length
+				}
+				if stream.TotalSize <= 0 {
+					stream.TotalSize = attachment.Size
+				}
+				stream.Partial = true
+				return stream, nil
+			}
+		}
 		if streaming, ok := s.objectStore.(StreamingObjectStore); ok {
-			return streaming.OpenObject(ctx, attachment.ObjectKey)
+			stream, err := streaming.OpenObject(ctx, attachment.ObjectKey)
+			if err != nil {
+				return ObjectStream{}, err
+			}
+			return sliceObjectStream(stream, spec, attachment.Size)
 		}
 		content, err := s.objectStore.GetObject(ctx, attachment.ObjectKey)
 		if err != nil {
 			return ObjectStream{}, err
 		}
-		return ObjectStream{Body: io.NopCloser(bytes.NewReader(content)), Size: int64(len(content)), ContentType: attachment.ContentType}, nil
+		return sliceBytesObjectStream(content, attachment.ContentType, spec), nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -904,10 +1254,132 @@ func (s *Service) objectStream(ctx context.Context, attachment *Attachment) (Obj
 	if !ok {
 		return ObjectStream{}, ErrObjectNotFound
 	}
-	return ObjectStream{Body: io.NopCloser(bytes.NewReader(content)), Size: int64(len(content)), ContentType: attachment.ContentType}, nil
+	return sliceBytesObjectStream(content, attachment.ContentType, spec), nil
 }
 
-func copyAttachmentUpload(dst *os.File, src io.Reader, hash io.Writer, prefix *prefixBuffer, limit int64) (int64, error) {
+func sliceBytesObjectStream(content []byte, contentType string, spec byteRangeSpec) ObjectStream {
+	total := int64(len(content))
+	if !spec.valid {
+		return ObjectStream{
+			Body:        io.NopCloser(bytes.NewReader(content)),
+			Size:        total,
+			TotalSize:   total,
+			ContentType: contentType,
+		}
+	}
+	start := spec.start
+	if start > total {
+		start = total
+	}
+	end := spec.end + 1
+	if end > total {
+		end = total
+	}
+	sliced := content[start:end]
+	return ObjectStream{
+		Body:         io.NopCloser(bytes.NewReader(sliced)),
+		Size:         int64(len(sliced)),
+		TotalSize:    total,
+		ContentType:  contentType,
+		ContentRange: fmt.Sprintf("bytes %d-%d/%d", start, end-1, total),
+		Partial:      true,
+	}
+}
+
+func sliceObjectStream(stream ObjectStream, spec byteRangeSpec, totalSize int64) (ObjectStream, error) {
+	if !spec.valid {
+		if stream.TotalSize <= 0 {
+			stream.TotalSize = totalSize
+		}
+		return stream, nil
+	}
+	if spec.start > 0 {
+		if _, err := io.CopyN(io.Discard, stream.Body, spec.start); err != nil {
+			_ = stream.Body.Close()
+			return ObjectStream{}, err
+		}
+	}
+	return ObjectStream{
+		Body: &limitedReadCloser{
+			Reader: io.LimitReader(stream.Body, spec.length),
+			Closer: stream.Body,
+		},
+		Size:         spec.length,
+		TotalSize:    totalSize,
+		ContentType:  stream.ContentType,
+		ContentRange: spec.contentRangeValue(),
+		ETag:         stream.ETag,
+		Partial:      true,
+	}, nil
+}
+
+type limitedReadCloser struct {
+	io.Reader
+	io.Closer
+}
+
+func downloadSliceSize(totalSize int64, spec byteRangeSpec) int64 {
+	if spec.valid {
+		return spec.length
+	}
+	return totalSize
+}
+
+func buildAttachmentDownload(attachment *Attachment, body io.ReadCloser, object ObjectStream, spec byteRangeSpec, redirectURL string) AttachmentDownload {
+	size := attachment.Size
+	contentRange := object.ContentRange
+	partial := object.Partial
+	if spec.valid {
+		size = spec.length
+		partial = true
+		if contentRange == "" {
+			contentRange = spec.contentRangeValue()
+		}
+	} else if object.Size >= 0 {
+		size = object.Size
+	}
+	etag := object.ETag
+	if etag == "" && attachment.SHA256 != "" {
+		etag = `"` + attachment.SHA256 + `"`
+	}
+	return AttachmentDownload{
+		Attachment:   viewAttachment(attachment),
+		Body:         body,
+		Size:         size,
+		TotalSize:    attachment.Size,
+		ContentRange: contentRange,
+		ETag:         etag,
+		Partial:      partial,
+		RedirectURL:  redirectURL,
+	}
+}
+
+func (s *Service) canPresignDownloadLocked() bool {
+	if !s.cfg.S3.PresignDownloads || s.objectStore == nil {
+		return false
+	}
+	if _, ok := s.objectStore.(PresignedObjectStore); !ok {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.cfg.S3.Endpoint)), "https://")
+}
+
+func (s *Service) presignAttachmentURL(ctx context.Context, attachment *Attachment) (string, error) {
+	if s.objectStore == nil {
+		return "", ErrObjectNotFound
+	}
+	presigner, ok := s.objectStore.(PresignedObjectStore)
+	if !ok {
+		return "", errors.New("object store does not support presigned downloads")
+	}
+	contentType := attachment.ContentType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	return presigner.PresignGetObject(ctx, attachment.ObjectKey, FormatAttachmentDisposition(attachment.FileName), contentType, 15*time.Minute)
+}
+
+func copyAttachmentUpload(dst *os.File, src io.Reader, hash io.Writer, prefix *prefixBuffer, limit int64, upload *PreparedAttachmentUpload) (int64, error) {
 	buf := make([]byte, 128*1024)
 	var total int64
 	for {
@@ -919,6 +1391,12 @@ func copyAttachmentUpload(dst *os.File, src io.Reader, hash io.Writer, prefix *p
 		if n > 0 {
 			if total+int64(n) > limit {
 				return total, E(http.StatusRequestEntityTooLarge, "file_too_large", "file exceeds maximum upload limit")
+			}
+			if upload != nil && upload.staging != nil {
+				if !upload.staging.reserveBytes(int64(n)) {
+					return total, uploadBusyError()
+				}
+				upload.stagedBytes += int64(n)
 			}
 			chunk := buf[:n]
 			if _, err := dst.Write(chunk); err != nil {

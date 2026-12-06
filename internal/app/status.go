@@ -8,6 +8,48 @@ import (
 	"time"
 )
 
+type StatusNotifyFunc func(scopes ...string)
+
+func (s *Service) AddStatusNotifier(fn StatusNotifyFunc) {
+	if s == nil || fn == nil {
+		return
+	}
+	s.statusNotifyMu.Lock()
+	s.statusNotifiers = append(s.statusNotifiers, fn)
+	s.statusNotifyMu.Unlock()
+}
+
+func (s *Service) notifyStatusScopes(scopes ...string) {
+	if s == nil || len(scopes) == 0 {
+		return
+	}
+	s.statusNotifyMu.RLock()
+	notifiers := append([]StatusNotifyFunc(nil), s.statusNotifiers...)
+	s.statusNotifyMu.RUnlock()
+	if len(notifiers) == 0 {
+		return
+	}
+	dedup := make([]string, 0, len(scopes))
+	seen := map[string]struct{}{}
+	for _, raw := range scopes {
+		scope := strings.TrimSpace(raw)
+		if scope == "" || scope == "user:" || scope == "share:" {
+			continue
+		}
+		if _, exists := seen[scope]; exists {
+			continue
+		}
+		seen[scope] = struct{}{}
+		dedup = append(dedup, scope)
+	}
+	if len(dedup) == 0 {
+		return
+	}
+	for _, notify := range notifiers {
+		notify(dedup...)
+	}
+}
+
 // The status states are the single vocabulary behind every live surface: the
 // sender's records list, the success page and the recipient's page all render
 // one of these words, so "可领取 / 已领完 / 已失效" cannot drift between the
@@ -298,12 +340,32 @@ func (s *Service) transferStatusViewLocked(ctx context.Context, transfer *Transf
 		view.ClaimID = claim.ID
 		view.ClaimExpiresAt = &expiresAt
 	}
-	paste, err := s.pasteByIDLocked(ctx, transfer.PasteID)
+	cleanupStatus, err := s.pasteCleanupStatusLocked(ctx, transfer.PasteID)
 	if err != nil {
 		return TransferStatusView{}, err
 	}
-	view.CleanupStatus = paste.Status
+	view.CleanupStatus = cleanupStatus
 	return view, nil
+}
+
+func (s *Service) pasteCleanupStatusLocked(ctx context.Context, pasteID string) (string, error) {
+	if summaryStore, ok := s.content.Pastes.(PasteSummaryStore); ok {
+		s.mu.Unlock()
+		summary, err := summaryStore.PasteSummaryByID(ctx, pasteID)
+		s.mu.Lock()
+		if err != nil {
+			if isStoreNotFound(err) {
+				return "", E(http.StatusNotFound, "paste_not_found", "paste not found")
+			}
+			return "", err
+		}
+		return summary.Status, nil
+	}
+	paste, err := s.pasteByIDLocked(ctx, pasteID)
+	if err != nil {
+		return "", err
+	}
+	return paste.Status, nil
 }
 
 // transferRecordViewLocked builds one sender-facing records row.

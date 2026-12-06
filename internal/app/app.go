@@ -85,6 +85,8 @@ type Service struct {
 	turnstileTokenHashes    map[string]time.Time
 	resourceSnapshot        func() RuntimeResourceSnapshot
 	scannerHealthCheck      ScannerHealthCheck
+	statusNotifyMu          sync.RWMutex
+	statusNotifiers         []StatusNotifyFunc
 	nextID                  int64
 }
 

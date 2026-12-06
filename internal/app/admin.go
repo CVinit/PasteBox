@@ -202,13 +202,9 @@ func (s *Service) AdminUsersWithContext(ctx context.Context, actorID string, opt
 		users = sliceUsersForPage(users, limit, offset)
 	}
 
-	out := make([]UserView, 0, len(users))
-	for _, user := range users {
-		view, err := s.viewUserWithContext(ctx, user)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, view)
+	out, err := s.viewUsersWithContext(ctx, users)
+	if err != nil {
+		return nil, err
 	}
 	s.mu.Lock()
 	for _, user := range users {
@@ -350,16 +346,44 @@ func (s *Service) AdminPastesWithContext(ctx context.Context, actorID string, op
 		attachments []Attachment
 		shares      []Share
 	}
+	pasteIDs := make([]string, 0, len(pastes))
+	for _, paste := range pastes {
+		pasteIDs = append(pasteIDs, paste.ID)
+	}
+	var (
+		batchAttachments    map[string][]Attachment
+		useBatchAttachments bool
+		batchShares         map[string][]Share
+		useBatchShares      bool
+	)
+	if batchStore, ok := s.content.Attachments.(BatchAttachmentStore); ok && len(pasteIDs) > 0 {
+		batchAttachments, err = batchStore.ListAttachmentsByPastes(ctx, pasteIDs)
+		if err != nil {
+			return nil, fmt.Errorf("load admin paste attachments: %w", err)
+		}
+		useBatchAttachments = true
+	}
+	if batchShareStore, ok := s.content.Shares.(BatchSharesByPasteStore); ok && len(pasteIDs) > 0 {
+		batchShares, err = batchShareStore.ListSharesByPastes(ctx, pasteIDs)
+		if err != nil {
+			return nil, fmt.Errorf("load admin paste shares: %w", err)
+		}
+		useBatchShares = true
+	}
 	records := make([]pasteRecord, 0, len(pastes))
 	for _, paste := range pastes {
 		record := pasteRecord{paste: paste}
-		if s.content.Attachments != nil {
+		if useBatchAttachments {
+			record.attachments = batchAttachments[paste.ID]
+		} else if s.content.Attachments != nil {
 			record.attachments, err = s.content.Attachments.ListAttachmentsByPaste(ctx, paste.ID)
 			if err != nil {
 				return nil, fmt.Errorf("load admin paste attachments: %w", err)
 			}
 		}
-		if store, ok := s.content.Shares.(SharesByPasteStore); ok {
+		if useBatchShares {
+			record.shares = batchShares[paste.ID]
+		} else if store, ok := s.content.Shares.(SharesByPasteStore); ok {
 			record.shares, err = store.ListSharesByPaste(ctx, paste.ID)
 			if err != nil {
 				return nil, fmt.Errorf("load admin paste shares: %w", err)
@@ -453,11 +477,34 @@ func (s *Service) AdminAttachmentsWithContext(ctx context.Context, actorID strin
 	type attachmentRecord struct {
 		attachment Attachment
 		paste      *Paste
+		summary    *PasteSummary
+	}
+	var batchSummaries map[string]PasteSummary
+	useSummaries := false
+	if summaryStore, ok := s.content.Pastes.(PasteSummaryStore); ok && len(attachments) > 0 {
+		pasteIDs := make([]string, 0, len(attachments))
+		seen := map[string]struct{}{}
+		for _, attachment := range attachments {
+			if _, ok := seen[attachment.PasteID]; !ok && attachment.PasteID != "" {
+				seen[attachment.PasteID] = struct{}{}
+				pasteIDs = append(pasteIDs, attachment.PasteID)
+			}
+		}
+		batchSummaries, err = summaryStore.PasteSummariesByIDs(ctx, pasteIDs)
+		if err != nil {
+			return nil, fmt.Errorf("load admin attachment paste summaries: %w", err)
+		}
+		useSummaries = true
 	}
 	records := make([]attachmentRecord, 0, len(attachments))
 	for _, attachment := range attachments {
 		record := attachmentRecord{attachment: attachment}
-		if s.content.Pastes != nil {
+		if useSummaries {
+			if summary, ok := batchSummaries[attachment.PasteID]; ok {
+				sCopy := summary
+				record.summary = &sCopy
+			}
+		} else if s.content.Pastes != nil {
 			paste, pasteErr := s.content.Pastes.PasteByID(ctx, attachment.PasteID)
 			if pasteErr != nil && !isStoreNotFound(pasteErr) {
 				return nil, fmt.Errorf("load admin attachment paste: %w", pasteErr)
@@ -478,12 +525,16 @@ func (s *Service) AdminAttachmentsWithContext(ctx context.Context, actorID strin
 		}
 		s.cacheAttachmentLocked(record.attachment)
 		pasteTitle, pasteStatus := "", ""
-		paste := record.paste
-		if s.content.Pastes == nil {
-			paste = s.pastesByID[record.attachment.PasteID]
-		}
-		if paste != nil {
-			pasteTitle, pasteStatus = paste.Title, paste.Status
+		if record.summary != nil {
+			pasteTitle, pasteStatus = record.summary.Title, record.summary.Status
+		} else {
+			paste := record.paste
+			if s.content.Pastes == nil {
+				paste = s.pastesByID[record.attachment.PasteID]
+			}
+			if paste != nil {
+				pasteTitle, pasteStatus = paste.Title, paste.Status
+			}
 		}
 		out = append(out, AdminAttachmentView{
 			AttachmentView: viewAttachment(&record.attachment),

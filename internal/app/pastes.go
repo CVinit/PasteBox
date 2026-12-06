@@ -131,13 +131,30 @@ func (s *Service) ListPastesWithContext(ctx context.Context, userID string, opts
 		paste       Paste
 		attachments []Attachment
 	}
-	records := make([]pasteRecord, 0, len(loaded))
+	visiblePastes := make([]Paste, 0, len(loaded))
+	pasteIDs := make([]string, 0, len(loaded))
 	for _, loadedPaste := range loaded {
 		if loadedPaste.UserID != userID || loadedPaste.Status != "active" || !loadedPaste.ExpiresAt.After(listNow) {
 			continue
 		}
+		visiblePastes = append(visiblePastes, loadedPaste)
+		pasteIDs = append(pasteIDs, loadedPaste.ID)
+	}
+	var batchAttachments map[string][]Attachment
+	useBatchAttachments := false
+	if batchStore, ok := s.content.Attachments.(BatchAttachmentStore); ok && len(pasteIDs) > 0 {
+		batchAttachments, err = batchStore.ListAttachmentsByPastes(ctx, pasteIDs)
+		if err != nil {
+			return nil, fmt.Errorf("load paste attachments: %w", err)
+		}
+		useBatchAttachments = true
+	}
+	records := make([]pasteRecord, 0, len(visiblePastes))
+	for _, loadedPaste := range visiblePastes {
 		record := pasteRecord{paste: loadedPaste}
-		if s.content.Attachments != nil {
+		if useBatchAttachments {
+			record.attachments = batchAttachments[loadedPaste.ID]
+		} else if s.content.Attachments != nil {
 			record.attachments, err = s.content.Attachments.ListAttachmentsByPaste(ctx, loadedPaste.ID)
 			if err != nil {
 				return nil, fmt.Errorf("load paste attachments: %w", err)

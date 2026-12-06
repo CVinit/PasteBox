@@ -820,9 +820,30 @@ func (s *Service) RefreshRuntimeConfig(ctx context.Context) (RuntimeConfig, erro
 	defer s.configWriteMu.Unlock()
 	s.mu.Lock()
 	store := s.runtime
+	catalogStore := s.catalogStore
 	current := cloneRuntimeConfig(s.runtimeConfig)
 	s.mu.Unlock()
+
+	var (
+		refreshedCatalog plans.Catalog
+		hasCatalog       bool
+	)
+	if catalogStore != nil {
+		loadedCatalog, err := catalogStore.Catalog(ctx)
+		if err != nil {
+			return RuntimeConfig{}, fmt.Errorf("refresh plan catalog: %w", err)
+		}
+		if len(loadedCatalog.Plans) > 0 {
+			refreshedCatalog = loadedCatalog
+			hasCatalog = true
+		}
+	}
 	if store == nil {
+		if hasCatalog {
+			s.mu.Lock()
+			s.catalog = cloneCatalog(refreshedCatalog)
+			s.mu.Unlock()
+		}
 		return current, nil
 	}
 
@@ -833,6 +854,9 @@ func (s *Service) RefreshRuntimeConfig(ctx context.Context) (RuntimeConfig, erro
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if hasCatalog {
+		s.catalog = cloneCatalog(refreshedCatalog)
+	}
 	if !ok {
 		return cloneRuntimeConfig(s.runtimeConfig), nil
 	}
@@ -2171,7 +2195,7 @@ func (s *Service) guestUserForTokenLocked(ctx context.Context, token string) (*U
 		return nil, err
 	}
 	now := s.now().UTC()
-	hashPassword, err := hashPassword(newToken())
+	placeholderHash, err := unloginablePasswordHash()
 	if err != nil {
 		return nil, err
 	}
@@ -2180,7 +2204,7 @@ func (s *Service) guestUserForTokenLocked(ctx context.Context, token string) (*U
 		Email:         email,
 		DisplayName:   "Guest",
 		Language:      "en",
-		PasswordHash:  hashPassword,
+		PasswordHash:  placeholderHash,
 		Role:          "user",
 		EmailVerified: true,
 		PlanID:        "free",

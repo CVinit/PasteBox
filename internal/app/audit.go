@@ -32,6 +32,8 @@ func (s *Service) auditLocked(ctx context.Context, actorID string, action string
 	return nil
 }
 
+const maxCachedOperationalItems = 256
+
 func (s *Service) cacheAuditLogLocked(log AuditLog) *AuditLog {
 	cached := cloneAuditLog(log)
 	for i, existing := range s.auditLogs {
@@ -41,6 +43,9 @@ func (s *Service) cacheAuditLogLocked(log AuditLog) *AuditLog {
 		}
 	}
 	s.auditLogs = append(s.auditLogs, &cached)
+	if s.audit != nil && len(s.auditLogs) > maxCachedOperationalItems {
+		s.auditLogs = append([]*AuditLog(nil), s.auditLogs[len(s.auditLogs)-maxCachedOperationalItems:]...)
+	}
 	return &cached
 }
 

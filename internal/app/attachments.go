@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -183,6 +184,32 @@ func sanitizeFileName(name string) string {
 		return "attachment.bin"
 	}
 	return name
+}
+
+func FormatAttachmentDisposition(fileName string) string {
+	clean := strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' || r == 0 {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(fileName))
+	if clean == "" {
+		clean = "attachment"
+	}
+	var ascii strings.Builder
+	ascii.Grow(len(clean))
+	for _, r := range clean {
+		if r >= 0x20 && r <= 0x7e && r != '"' && r != '\\' {
+			ascii.WriteRune(r)
+		} else {
+			ascii.WriteByte('_')
+		}
+	}
+	fallback := strings.TrimSpace(ascii.String())
+	if fallback == "" {
+		fallback = "attachment"
+	}
+	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + url.PathEscape(clean)
 }
 
 func (s *Service) DownloadAttachment(userID string, attachmentID string) (AttachmentView, []byte, error) {

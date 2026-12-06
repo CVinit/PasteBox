@@ -836,7 +836,15 @@ func (s *Service) publishTransferLocked(ctx context.Context, userID string, tran
 	}
 	if published {
 		// The store published the transfer itself and already cached the row.
-		return s.viewTransferLocked(ctx, transfer)
+		view, viewErr := s.viewTransferLocked(ctx, transfer)
+		if viewErr == nil {
+			shareToken := ""
+			if view.Share != nil {
+				shareToken = view.Share.Token
+			}
+			s.notifyStatusScopes("user:"+userID, "share:"+shareToken)
+		}
+		return view, viewErr
 	}
 	transfer.Status = TransferStatusPublished
 	transfer.ShareID = share.ID
@@ -845,7 +853,11 @@ func (s *Service) publishTransferLocked(ctx context.Context, userID string, tran
 	if err := s.updateTransferLocked(ctx, transfer); err != nil {
 		return TransferView{}, err
 	}
-	return s.viewTransferLocked(ctx, transfer)
+	view, viewErr := s.viewTransferLocked(ctx, transfer)
+	if viewErr == nil {
+		s.notifyStatusScopes("user:"+userID, "share:"+share.Token)
+	}
+	return view, viewErr
 }
 
 // publishTransferShareLocked mints the share credentials for a transfer. The
@@ -1009,6 +1021,7 @@ func (s *Service) cancelTransferLocked(ctx context.Context, userID string, trans
 	if err := s.updateTransferLocked(ctx, transfer); err != nil {
 		return TransferView{}, err
 	}
+	s.notifyStatusScopes("user:" + userID)
 	return s.viewTransferLocked(ctx, transfer)
 }
 

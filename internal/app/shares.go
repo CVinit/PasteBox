@@ -257,22 +257,34 @@ func (s *Service) DownloadSharedAttachmentWithContext(ctx context.Context, token
 }
 
 func (s *Service) commitSharedDownloadLocked(ctx context.Context, share *Share, attachment *Attachment, now time.Time) error {
+	return s.commitSharedDownloadSliceLocked(ctx, share, attachment, attachment.Size, true, now)
+}
+
+func (s *Service) commitSharedDownloadSliceLocked(ctx context.Context, share *Share, attachment *Attachment, chargedBytes int64, countDownload bool, now time.Time) error {
 	originalShare := *share
 	originalAttachment := *attachment
-	share.DownloadCount++
-	share.LastDownloadedAt = &now
-	if err := s.updateShareLocked(ctx, share); err != nil {
+	if share.DownloadCount == 0 {
+		countDownload = true
+	}
+	if countDownload {
+		share.DownloadCount++
+		share.LastDownloadedAt = &now
+		if err := s.updateShareLocked(ctx, share); err != nil {
+			return err
+		}
+		attachment.DownloadN++
+		if err := s.updateAttachmentLocked(ctx, attachment); err != nil {
+			rollbackErr := s.updateShareLocked(ctx, &originalShare)
+			return errors.Join(err, rollbackErr)
+		}
+	}
+	if err := s.recordDailyShareDownloadLocked(ctx, share.UserID, chargedBytes); err != nil {
+		if countDownload {
+			rollbackAttachmentErr := s.updateAttachmentLocked(ctx, &originalAttachment)
+			rollbackShareErr := s.updateShareLocked(ctx, &originalShare)
+			return errors.Join(err, rollbackAttachmentErr, rollbackShareErr)
+		}
 		return err
-	}
-	attachment.DownloadN++
-	if err := s.updateAttachmentLocked(ctx, attachment); err != nil {
-		rollbackErr := s.updateShareLocked(ctx, &originalShare)
-		return errors.Join(err, rollbackErr)
-	}
-	if err := s.recordDailyShareDownloadLocked(ctx, share.UserID, attachment.Size); err != nil {
-		rollbackAttachmentErr := s.updateAttachmentLocked(ctx, &originalAttachment)
-		rollbackShareErr := s.updateShareLocked(ctx, &originalShare)
-		return errors.Join(err, rollbackAttachmentErr, rollbackShareErr)
 	}
 	return nil
 }

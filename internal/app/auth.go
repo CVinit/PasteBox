@@ -599,9 +599,14 @@ func (s *Service) Logout(ctx context.Context, sessionID string) error {
 		}
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var revokedUserID string
 	if session := s.sessionsByID[sessionID]; session != nil {
 		session.RevokedAt = &now
+		revokedUserID = session.UserID
+	}
+	s.mu.Unlock()
+	if revokedUserID != "" {
+		s.notifyStatusScopes("user:" + revokedUserID)
 	}
 	return nil
 }
@@ -617,12 +622,13 @@ func (s *Service) LogoutAll(ctx context.Context, userID string) error {
 		}
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for _, session := range s.sessionsByID {
 		if session.UserID == userID && session.RevokedAt == nil {
 			session.RevokedAt = &now
 		}
 	}
+	s.mu.Unlock()
+	s.notifyStatusScopes("user:" + userID)
 	return nil
 }
 

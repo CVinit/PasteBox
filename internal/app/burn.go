@@ -192,10 +192,14 @@ func (s *Service) destroyTransferLocked(ctx context.Context, transfer *Transfer,
 		if updated.ShareID != "" {
 			// The transaction revoked the share; reload it so this process
 			// answers with the revoked row instead of a stale one.
-			if _, err := s.shareByIDLocked(ctx, updated.ShareID); err != nil && !isAppStatus(err, http.StatusNotFound) {
+			if revokedShare, err := s.shareByIDLocked(ctx, updated.ShareID); err != nil && !isAppStatus(err, http.StatusNotFound) {
 				return err
+			} else if revokedShare != nil {
+				s.notifyStatusScopes("user:"+updated.UserID, "share:"+revokedShare.Token)
+				return nil
 			}
 		}
+		s.notifyStatusScopes("user:" + updated.UserID)
 		return nil
 	}
 
