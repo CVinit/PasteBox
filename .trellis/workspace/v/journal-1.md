@@ -1106,3 +1106,39 @@ Resume after e6a2a884 API failures. Verified split compose rendering, path overr
 ### Next Steps
 
 - None - task complete
+
+
+## Session 32: Phase 2: 后端连接池保护、大文件存储升级与性能扩容
+
+**Date**: 2026-12-06
+**Task**: Phase 2: 后端连接池保护、大文件存储升级与性能扩容
+**Branch**: `main`
+
+### Summary
+
+完成 pgxpool 连接池上限保护、两阶段对象锁解耦与同用户秒传跳过、临时上传空间预算门控、S3 Multipart 自动分片上传与 HTTP Range 断点续传及 307 预签名直链下载、请求级会话缓存与 N+1 批量查询收敛、octet_length 字节计量修正、持久化模式内存上限控制，以及原生 RESP Redis 分布式限流、/readyz 短缓存与跨实例 SSE Pub/Sub 即时唤醒。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7998a4a` | (see git log) |
+| `799026f` | (see git log) |
+| `aea824e` | (see git log) |
+| `e5a61db` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

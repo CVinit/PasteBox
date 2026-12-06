@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 31
+- **Total Sessions**: 32
 - **Last Active**: 2026-12-06
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1108 | Active |
+| `journal-1.md` | ~1144 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 32 | 2026-12-06 | Phase 2: 后端连接池保护、大文件存储升级与性能扩容 | `7998a4a`, `799026f`, `aea824e`, `e5a61db` | `main` |
 | 31 | 2026-12-06 | Phase 1: P0 止血修复与工程清理 | `d5e5422`, `e6988e4`, `be66542`, `eb41ca6` | `main` |
 | 30 | 2026-11-29 | 修复 ClamAV 扫描、免密取件流程与全站视觉重构 | `8b455e8` | `main` |
 | 29 | 2026-10-20 | 后台非全屏布局与网页内下拉 | `91e2eae` | `main` |
