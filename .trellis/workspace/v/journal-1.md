@@ -1142,3 +1142,38 @@ Resume after e6a2a884 API failures. Verified split compose rendering, path overr
 ### Next Steps
 
 - None - task complete
+
+
+## Session 33: Phase 3: 前后端模块化重构与测试体系现代化
+
+**Date**: 2026-12-06
+**Task**: Phase 3: 前后端模块化重构与测试体系现代化
+**Branch**: `main`
+
+### Summary
+
+拆分后端 httpserver/server.go 与 app/runtime_control.go 超长文件；将前端 1.25 万行 App.tsx 模块化拆分为 i18n 与 features 子包并启用路由级 React.lazy 按需分包（主包 481.8kB 降至 308.2kB，取件页专属 chunk 6.2kB）；重构管理端按激活 Tab 按需加载消除 11 接口瀑布流；实现工作区 /app/<view> 子路径与 popstate 同步，升级跨模块测试套件与分包门禁。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `633e28b` | (see git log) |
+| `639cdd8` | (see git log) |
+| `1bab135` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
