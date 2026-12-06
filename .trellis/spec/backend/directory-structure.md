@@ -22,10 +22,18 @@ packages such as `plans`, `auth`, `pastes`, `attachments`, `shares`, `quota`,
 cmd/pastebox/
 ├── main.go              # process startup, logger, graceful shutdown
 internal/
-├── config/              # env-driven runtime config
-├── httpserver/          # Chi router, API handlers, static fallback
-│   └── static/          # embedded API fallback page
-└── plans/               # membership plan catalog and limits
+├── app/                 # product domain rules, transfers, shares, quotas, admin
+├── config/              # env-driven and managed runtime config
+├── configcrypto/        # AES-GCM encryption for runtime config secrets
+├── httpserver/          # Chi router, API handlers, SSE streams, static fallback
+│   └── static/          # embedded frontend SPA build
+├── mailer/              # SMTP and log mail senders
+├── objectstore/         # S3 multipart upload, HTTP Range, and presigned GET
+├── plans/               # membership plan catalog and limits
+├── postgres/            # PostgreSQL repositories and migrations
+├── redisstore/          # zero-dependency RESP2 client for rate limits and SSE Pub/Sub
+├── scanner/             # ClamAV streaming and heuristic malware scanners
+└── worker/              # background job and mail queue runner
 ```
 
 ---

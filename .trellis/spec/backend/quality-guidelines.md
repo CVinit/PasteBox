@@ -2191,3 +2191,73 @@ case "1", "pending", "waiting", "unpaid":
     return "epusdt.payment.pending"
 permanent := job.Attempts >= r.cfg.MaxAttempts
 ```
+
+---
+
+## Scenario: Large-Object Streaming, HTTP Range, Presigned GET, and Redis Coordination
+
+### 1. Scope / Trigger
+
+- Trigger: Any change touching S3 object uploads/downloads (`internal/objectstore`, `internal/app/attachment_streams.go`), upload `/tmp` staging, per-request session lookup, operational memory caches, or Redis rate limiting / readiness / SSE wakeup (`internal/redisstore`, `internal/httpserver`).
+
+### 2. Signatures
+
+- `S3Store.PutObjectStream(ctx, key, content, size, contentType) error` (auto-switches to S3 Multipart Upload above `DefaultMultipartPartSize = 8 MiB`)
+- `S3Store.OpenObjectRange(ctx, key, byteRange) (app.ObjectStream, error)`
+- `S3Store.PresignGetObject(ctx, key, contentDisposition, contentType, ttl) (string, error)`
+- `Service.OpenAttachmentRangeWithContext(...)` / `Service.OpenSharedAttachmentRangeWithClaimOrAccessGrantContext(...)`
+- `Server.AttachRedis(ctx context.Context, client *redisstore.Client)`
+- `redisstore.Client.AllowFixedWindow(...)`, `Ping(...)`, `Publish(...)`, `Subscribe(...)`
+
+### 3. Contracts
+
+- **Upload staging budget**: `PrepareAttachmentUploadWithLimit` bounds concurrent staged temp files (`32`) and total staged bytes (`8 GiB`) in `/tmp`, returning `503 upload_busy` with `Retry-After: 5` when saturated and releasing budget idempotently in `Close()`.
+- **S3 Multipart Upload**: Streams exceeding `partSize` use `CreateMultipartUpload` -> `UploadPart` (up to 3 attempts per part) -> `CompleteMultipartUpload`, and always call `AbortMultipartUpload` via `context.WithoutCancel(ctx)` on failure.
+- **HTTP `Range` resumption**: Owner and shared downloads honor single `Range: bytes=start-end|start-|-suffix` with `206 Partial Content`, `Content-Range`, `Accept-Ranges: bytes`, and `ETag`. Unsatisfiable ranges return `416` with `Content-Range: bytes */<size>`. Resume slices (`start > 0` when `share.DownloadCount > 0`) charge only the slice byte length to `DailyShareDownloadBytes` and do not double-increment `DownloadCount`.
+- **Presigned GET safety**: `307 Temporary Redirect` to `PresignGetObject` is only used when `S3.PresignDownloads == true`, `S3.Endpoint` uses `https://`, and the download is **not** a transfer-backed burn-after-reading claim (`transfer == nil`), preserving real-time `transferStreamGuard` cutoff semantics.
+- **Per-request session memoization**: `Server.withRequestSessionCache` caches `UserForSessionWithContext` per HTTP request so `rateLimit`, `requireUser`, and `optionalUserID` query session storage once per request, while long-lived SSE loops still re-validate session liveness on subsequent ticks.
+- **Redis non-authoritative coordination**: `internal/redisstore` powers `/readyz` `PING` (with a 3s healthy readiness cache), cross-instance fixed-window rate limiting (rolling back increments on denied multi-key checks and degrading to in-memory limiting on Redis outage), and `pastebox:status` Pub/Sub wakeup alongside the fallback SSE ticker. PostgreSQL remains the sole source of truth.
+
+### 4. Validation & Error Matrix
+
+- Upload staging concurrency or byte budget exceeded -> `503 upload_busy` + `Retry-After: 5`.
+- Multipart upload part fails all retries -> `AbortMultipartUpload` executed, error returned, zero orphaned multipart state.
+- `Range: bytes=999999-` past EOF -> `416 range_not_satisfiable` + `Content-Range: bytes */<totalSize>`.
+- Redis unreachable during API traffic -> rate limiter falls back to `s.rateLimiter` without returning `500`; SSE falls back to periodic `DefaultStatusSyncInterval` polling.
+
+### 5. Good/Base/Bad Cases
+
+- Good: Resuming a 2 GiB shared download from `bytes=1073741824-` on a `MaxDownloads=1` share succeeds with `206 Partial Content` and charges only the remaining 1 GiB.
+- Base: Enabling `PASTEBOX_S3_PRESIGN_DOWNLOADS=true` redirects owner and legacy share downloads (`307`) to R2/S3 while keeping burn-after-reading transfer downloads proxied through `transferStreamGuard`.
+- Bad: Issuing a presigned S3 URL for a burn-after-reading transfer claim (which would bypass mid-stream revocation), or holding `WithObjectRefLock` across slow S3 `PutObjectStream` network I/O.
+
+### 6. Tests Required
+
+- `internal/objectstore/s3_test.go`: Multipart part retry, failure `AbortMultipartUpload`, `ObjectExists`, `OpenObjectRange`, and `PresignGetObject`.
+- `internal/httpserver/download_range_test.go`: `206` range resume on `MaxDownloads=1` share, `416` invalid range, `307` presign vs proxied transfer claim, and single session lookup per authenticated request.
+- `internal/redisstore/client_test.go` & `internal/httpserver/redis_integration_test.go`: RESP2 `AUTH`/`PING`, cross-instance rate limiting + NAT IP rollback + outage fallback, `/readyz` cache, and cross-instance SSE Pub/Sub wakeup.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```go
+// Holds advisory DB lock connection across slow S3 upload and redirects burnable transfers.
+s.withObjectRefLock(ctx, key, func(lockCtx context.Context, store AtomicObjectRefStore) error {
+    _, _ = store.IncrementObjectRef(lockCtx, ref)
+    return s.objectStore.PutObject(lockCtx, key, data, contentType)
+})
+```
+
+#### Correct
+
+```go
+// Phase 1: millisecond DB ref reservation; Phase 2: lock-free S3 upload or instant dedup skip.
+if err := s.withObjectRefLock(ctx, key, reserveRef); err != nil {
+    return stored, err
+}
+if ref.RefCount > 1 && objectExists {
+    return stored, nil
+}
+stored, err = s.storePreparedObject(ctx, key, upload, stored)
+```

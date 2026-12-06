@@ -1695,3 +1695,62 @@ if err != nil {
     return err
 }
 ```
+
+---
+
+### Scenario: Connection Pool Protection, Advisory Lock Hygiene, Batch Reads, and UTF-8 Byte Quotas
+
+#### 1. Scope / Trigger
+
+- Trigger: Any change to PostgreSQL pool setup (`cmd/pastebox/main.go`), `WithObjectRefLock` (`internal/postgres/content_metadata.go`), multi-row list/admin/status endpoints, or text storage byte accounting (`UserContentMetrics`).
+
+#### 2. Signatures
+
+- `parsePostgresPoolConfig(cfg config.Config) (*pgxpool.Config, error)` (`PASTEBOX_DB_MAX_CONNS`, default `32`)
+- `AttachmentStore.releaseObjectRefLock(conn *pgxpool.Conn, objectKey string) error`
+- `AttachmentStore.ListAttachmentsByPastes(ctx, pasteIDs []string) (map[string][]app.Attachment, error)`
+- `ShareStore.ListSharesByPastes(ctx, pasteIDs []string) (map[string][]app.Share, error)`
+- `PasteStore.PasteSummaryByID(ctx, id string)` / `PasteSummariesByIDs(ctx, ids []string)`
+- `OAuthIdentityStore.OAuthIdentitiesByUsers(ctx, userIDs []string)`
+
+#### 3. Contracts
+
+- Production pools honor `PASTEBOX_DB_MAX_CONNS` (default `32`, clamping `MinConns <= MaxConns`) so low-vCPU hosts do not starve at `pgxpool`'s default 4 connections.
+- If `SELECT pg_advisory_unlock(...)` fails in `releaseObjectRefLock`, the underlying connection must be closed (`conn.Conn().Close(unlockCtx)`) before `conn.Release()` so a session-locked connection never returns to the pool.
+- `WithObjectRefLock` must only wrap millisecond-level `object_refs` counter transitions, never external S3/HTTP network transfers.
+- List and admin views (`ListPastes`, `AdminPastes`, `AdminAttachments`, `AdminUsers`) must batch-fetch child rows via `WHERE ... = ANY($1)` instead of per-row N+1 loops, and `ShareStatusWithContext` must read `PasteSummaryByID` without fetching `pastes.text_body`.
+- `UserContentMetrics` must measure UTF-8 byte length via `octet_length(p.text_body)` (not character count `length(p.text_body)`) to match Go `len(paste.Text)`.
+
+#### 4. Validation & Error Matrix
+
+- `pg_advisory_unlock` error -> underlying connection closed and evicted from pool; error joined and returned.
+- Multi-byte UTF-8 text (e.g. CJK or emoji) -> `ActiveStorageBytes` equals exact UTF-8 byte length (`octet_length`).
+- Empty ID slice passed to batch methods -> returns empty map immediately without executing SQL.
+
+#### 5. Good/Base/Bad Cases
+
+- Good: `ListPastesWithContext` loads 50 pastes and fetches all attachments in 1 `ANY($1)` query.
+- Base: `ShareStatusWithContext` checks `CleanupStatus` via `SELECT id, title, status, updated_at FROM pastes WHERE id = $1`.
+- Bad: Using `SUM(length(p.text_body))` (which undercounts 3-byte CJK characters by 3x) or looping `PasteByID` per attachment row in `AdminAttachmentsWithContext`.
+
+#### 6. Tests Required
+
+- `cmd/pastebox/main_test.go`: `TestParsePostgresPoolConfigAppliesMaxConnsAndClampsMinConns`.
+- `internal/app/attachment_streams_test.go`: `TestReserveAndStorePreparedObjectReleasesRefLockBeforeObjectUpload` and `TestReserveAndStorePreparedObjectSkipsDuplicateUploadWhenObjectExists`.
+- `internal/app/scalability_batch3_test.go`: `TestBatchStoresEliminateNPlusOneQueriesInListsAdminAndShareStatus`.
+
+#### 7. Wrong vs Correct
+
+##### Wrong
+
+```sql
+-- Counts characters instead of UTF-8 bytes and triggers N+1 per paste row.
+SELECT COALESCE(SUM(length(p.text_body)), 0) FROM pastes p WHERE p.user_id = $1;
+```
+
+##### Correct
+
+```sql
+SELECT COALESCE(SUM(octet_length(p.text_body)), 0) FROM pastes p WHERE p.user_id = $1;
+SELECT * FROM attachments WHERE paste_id = ANY($1) ORDER BY created_at ASC, id ASC;
+```
