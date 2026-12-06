@@ -7,7 +7,25 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { CheckCircle2, CreditCard, Menu, RotateCcw, Send } from "lucide-react";
+import {
+  CheckCircle2,
+  CreditCard,
+  Files,
+  Layers,
+  LayoutDashboard,
+  ListTodo,
+  Menu,
+  Receipt,
+  RotateCcw,
+  ScrollText,
+  Send,
+  Server,
+  Share2,
+  Shield,
+  SlidersHorizontal,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import {
   AdminAuditLog,
   AdminFileManager,
@@ -61,6 +79,23 @@ import {
   providerTestStatusLabel,
   runtimeAlertMessage,
 } from "./adminLabels";
+
+const ADMIN_TAB_ICONS: Record<AdminTab, typeof LayoutDashboard> = {
+  overview: LayoutDashboard,
+  users: Users,
+  files: Files,
+  shares: Share2,
+  orders: Receipt,
+  plans: Layers,
+  guest: UserCheck,
+  security: Shield,
+  configuration: SlidersHorizontal,
+  services: Server,
+  queues: ListTodo,
+  audit: ScrollText,
+};
+
+const ADMIN_GROUP_START_TABS = new Set<AdminTab>(["orders", "security"]);
 
 export function AdminConsole({
   user,
@@ -674,20 +709,27 @@ export function AdminConsole({
           id="admin-navigation"
           aria-label={t("adminMenu")}
         >
-          {adminTabOptions.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              aria-current={adminTab === tab.value ? "page" : undefined}
-              className={adminTab === tab.value ? "active" : ""}
-              onClick={() => {
-                setAdminTab(tab.value);
-                setAdminMenuOpen(false);
-              }}
-            >
-              {t(tab.labelKey)}
-            </button>
-          ))}
+          {adminTabOptions.map((tab) => {
+            const TabIcon = ADMIN_TAB_ICONS[tab.value] ?? LayoutDashboard;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                aria-current={adminTab === tab.value ? "page" : undefined}
+                className={adminTab === tab.value ? "active" : ""}
+                data-divider={
+                  ADMIN_GROUP_START_TABS.has(tab.value) ? "true" : undefined
+                }
+                onClick={() => {
+                  setAdminTab(tab.value);
+                  setAdminMenuOpen(false);
+                }}
+              >
+                <TabIcon size={16} aria-hidden="true" />
+                <span>{t(tab.labelKey)}</span>
+              </button>
+            );
+          })}
         </nav>
         <header className="admin-page-heading">
           <h3>{t(currentAdminTab.labelKey)}</h3>

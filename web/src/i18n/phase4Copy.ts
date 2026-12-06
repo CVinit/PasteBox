@@ -33,6 +33,9 @@ export const phase4Copy: Record<Locale, Record<string, string>> = {
     apiTokenLastUsed: "Last used",
     apiTokenNeverUsed: "Never used",
     apiTokenCliHint: "CLI quick send:",
+    copyShareLink: "Copy link",
+    editorModeWrite: "Edit",
+    editorModePreview: "Preview",
   },
   "zh-CN": {
     qrCodeTitle: "手机或其他设备扫码打开",
@@ -66,6 +69,9 @@ export const phase4Copy: Record<Locale, Record<string, string>> = {
     apiTokenLastUsed: "最近使用",
     apiTokenNeverUsed: "尚未使用",
     apiTokenCliHint: "命令行一键发件：",
+    copyShareLink: "复制链接",
+    editorModeWrite: "编辑",
+    editorModePreview: "预览",
   },
   "zh-TW": {
     qrCodeTitle: "手機或其他裝置掃碼開啟",
@@ -99,6 +105,9 @@ export const phase4Copy: Record<Locale, Record<string, string>> = {
     apiTokenLastUsed: "最近使用",
     apiTokenNeverUsed: "尚未使用",
     apiTokenCliHint: "命令列快速傳送：",
+    copyShareLink: "複製連結",
+    editorModeWrite: "編輯",
+    editorModePreview: "預覽",
   },
   es: {
     qrCodeTitle: "Escanear código QR en otro dispositivo",
@@ -132,5 +141,8 @@ export const phase4Copy: Record<Locale, Record<string, string>> = {
     apiTokenLastUsed: "Último uso",
     apiTokenNeverUsed: "Sin uso",
     apiTokenCliHint: "Envío rápido por CLI:",
+    copyShareLink: "Copiar enlace",
+    editorModeWrite: "Editar",
+    editorModePreview: "Vista previa",
   },
 };

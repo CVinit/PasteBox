@@ -15,6 +15,11 @@ import {
 } from "../shared/AppearanceControls";
 import { publicLinks, publicPageForPath } from "./legalPages";
 
+function capitalizeFirst(value: string): string {
+  if (!value) return value;
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
 export function PublicPageScreen({
   page,
   contacts,
@@ -70,7 +75,7 @@ export function PublicPageScreen({
                 href={link.href}
                 key={link.href}
               >
-                {t(link.labelKey)}
+                {capitalizeFirst(t(link.labelKey))}
               </a>
             ))}
           </nav>

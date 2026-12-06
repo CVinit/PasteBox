@@ -195,7 +195,12 @@ export function SendShareResult({
         labels={labels}
         onCopy={onCopyCode ?? onCopy}
       />
-      <ShareDeliveryExtras defaultShowQr locale={locale} url={share.url} />
+      <ShareDeliveryExtras
+        defaultShowQr
+        locale={locale}
+        showCopy={false}
+        url={share.url}
+      />
       <p className={lineClassName}>
         {labels.validUntil} {new Date(share.expiresAt).toLocaleString()}
       </p>

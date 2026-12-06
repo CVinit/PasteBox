@@ -74,7 +74,7 @@ import {
   type ThemeMode,
 } from "../shared/AppearanceControls";
 import { Panel, WorkspaceFooter } from "../shared/Footers";
-import { ImageLightbox, RichContentView } from "../shared/RichContentView";
+import { ImageLightbox } from "../shared/RichContentView";
 import {
   SendModeTabs,
   SendQueueList,
@@ -483,28 +483,6 @@ export function WorkspaceView({
               <Link2 size={18} aria-hidden="true" />
               <span className="nav-label">{t("shares")}</span>
             </button>
-            <section className="notice-card">
-              <KeyRound size={18} aria-hidden="true" />
-              <div className="form-grid">
-                <strong>{t("redeemCodeTitle")}</strong>
-                <div className="button-row">
-                  <input
-                    value={redeemCodeInput}
-                    onChange={(event) => setRedeemCodeInput(event.target.value)}
-                    placeholder={t("redeemCodePlaceholder")}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void redeemMembershipCode()}
-                    disabled={busy || !redeemCodeInput.trim()}
-                  >
-                    {t("redeemCodeAction")}
-                  </button>
-                </div>
-              </div>
-            </section>
             {catalog?.pricingVisible !== false ? (
               <button
                 aria-label={t("billing")}
@@ -569,25 +547,52 @@ export function WorkspaceView({
             </div>
           </section>
 
-          {onThemeChange ? (
-            <AppearanceControls
-              locale={locale}
-              onThemeChange={onThemeChange}
-              showLocale={false}
-              theme={theme}
-            />
+          {catalog?.pricingVisible === false ? (
+            <section className="sidebar-redeem-card">
+              <div className="sidebar-redeem-header">
+                <KeyRound size={15} aria-hidden="true" />
+                <strong>{t("redeemCodeTitle")}</strong>
+              </div>
+              <div className="sidebar-redeem-form">
+                <input
+                  value={redeemCodeInput}
+                  onChange={(event) => setRedeemCodeInput(event.target.value)}
+                  placeholder={t("redeemCodePlaceholder")}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button
+                  type="button"
+                  onClick={() => void redeemMembershipCode()}
+                  disabled={busy || !redeemCodeInput.trim()}
+                >
+                  {t("redeemCodeAction")}
+                </button>
+              </div>
+            </section>
           ) : null}
 
-          <button
-            aria-label={t("logout")}
-            className="ghost-button sidebar-logout"
-            onClick={logout}
-            title={t("logout")}
-            type="button"
-          >
-            <LogOut size={16} aria-hidden="true" />
-            <span className="nav-label">{t("logout")}</span>
-          </button>
+          <div className="sidebar-utility-dock">
+            {onThemeChange ? (
+              <AppearanceControls
+                locale={locale}
+                onThemeChange={onThemeChange}
+                showLocale={false}
+                theme={theme}
+              />
+            ) : null}
+
+            <button
+              aria-label={t("logout")}
+              className="ghost-button sidebar-logout"
+              onClick={logout}
+              title={t("logout")}
+              type="button"
+            >
+              <LogOut size={16} aria-hidden="true" />
+              <span className="nav-label">{t("logout")}</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -1043,13 +1048,6 @@ export function WorkspaceView({
                     onKeepRemote={() => setRemoteDraftNotice("")}
                     locale={locale}
                   />
-                  {selectedPaste.text.trim() !== "" ? (
-                    <RichContentView
-                      locale={locale}
-                      text={selectedPaste.text}
-                      title={selectedPaste.title}
-                    />
-                  ) : null}
                   <ShareBox
                     paste={selectedPaste}
                     draft={shareDraft}

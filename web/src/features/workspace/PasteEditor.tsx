@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import { Clock3, RotateCcw } from "lucide-react";
 import type { Paste } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import { transferCopyFor } from "../../i18n/transferCopy";
 import type { Locale } from "../../types";
 import { Panel } from "../shared/Footers";
+import { RichContentView } from "../shared/RichContentView";
 import { parseTagInput } from "../shared/transferHelpers";
 
 export function PasteEditor({
@@ -38,6 +40,11 @@ export function PasteEditor({
 }) {
   const t = copyFor(locale);
   const transferLabels = transferCopyFor(locale);
+  const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
+  useEffect(() => {
+    setEditorMode("write");
+  }, [paste?.id]);
+  const hasPreviewableText = Boolean(paste && draft.text.trim() !== "");
   const tagCount = parseTagInput(draft.tags).length;
   const tagNote = canEditTags
     ? `${tagCount}/${tagLimit}`
@@ -56,12 +63,40 @@ export function PasteEditor({
           placeholder={t("title")}
           disabled={!paste}
         />
-        <textarea
-          value={draft.text}
-          onChange={(event) => onDraft({ ...draft, text: event.target.value })}
-          placeholder={t("text")}
-          disabled={!paste}
-        />
+        {hasPreviewableText ? (
+          <div className="rich-mode-switch">
+            <button
+              className={editorMode === "write" ? "active" : ""}
+              onClick={() => setEditorMode("write")}
+              type="button"
+            >
+              {t("editorModeWrite")}
+            </button>
+            <button
+              className={editorMode === "preview" ? "active" : ""}
+              onClick={() => setEditorMode("preview")}
+              type="button"
+            >
+              {t("editorModePreview")}
+            </button>
+          </div>
+        ) : null}
+        {hasPreviewableText && editorMode === "preview" ? (
+          <RichContentView
+            locale={locale}
+            text={draft.text}
+            title={draft.title}
+          />
+        ) : (
+          <textarea
+            value={draft.text}
+            onChange={(event) =>
+              onDraft({ ...draft, text: event.target.value })
+            }
+            placeholder={t("text")}
+            disabled={!paste}
+          />
+        )}
         <input
           value={draft.tags}
           onChange={(event) => onDraft({ ...draft, tags: event.target.value })}

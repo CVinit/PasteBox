@@ -120,11 +120,13 @@ export function ShareDeliveryExtras({
   title,
   locale,
   defaultShowQr = false,
+  showCopy = true,
 }: {
   url: string;
   title?: string;
   locale: Locale;
   defaultShowQr?: boolean;
+  showCopy?: boolean;
 }) {
   const t = copyFor(locale);
   const [showQr, setShowQr] = useState(defaultShowQr);
@@ -177,14 +179,16 @@ export function ShareDeliveryExtras({
             {t("systemShare")}
           </button>
         ) : null}
-        <button className="ghost-button" onClick={copyUrl} type="button">
-          {copied ? (
-            <Check aria-hidden="true" size={15} />
-          ) : (
-            <ClipboardCopy aria-hidden="true" size={15} />
-          )}
-          {copied ? t("copiedToast") : t("copy")}
-        </button>
+        {showCopy ? (
+          <button className="ghost-button" onClick={copyUrl} type="button">
+            {copied ? (
+              <Check aria-hidden="true" size={15} />
+            ) : (
+              <ClipboardCopy aria-hidden="true" size={15} />
+            )}
+            {copied ? t("copiedToast") : t("copyShareLink")}
+          </button>
+        ) : null}
       </div>
       {showQr ? (
         <div className="qr-code-card">
