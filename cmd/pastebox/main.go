@@ -28,6 +28,7 @@ import (
 	"pastebox/internal/mailer"
 	"pastebox/internal/objectstore"
 	"pastebox/internal/postgres"
+	"pastebox/internal/redisstore"
 	"pastebox/internal/scanner"
 	"pastebox/internal/worker"
 )
@@ -88,7 +89,13 @@ func runAPI(stdout io.Writer) int {
 		return 1
 	}
 
-	apiHandler := httpserver.NewWithServiceAndReadiness(cfg, logger, service, productionReadinessChecker(cfg, service, pool, objects))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	redisClient := newRedisClient(cfg)
+	defer redisClient.Close()
+
+	apiHandler := httpserver.NewWithServiceAndReadiness(cfg, logger, service, productionReadinessChecker(cfg, service, pool, objects, redisClient))
+	apiHandler.AttachRedis(ctx, redisClient)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           apiHandler,
@@ -106,8 +113,6 @@ func runAPI(stdout io.Writer) int {
 		}
 	}()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	go runRuntimeLogLevelSyncLoop(ctx, service, logLevel, logger, 10*time.Second)
 	go runRuntimeAlertLoop(ctx, service, logger, time.Minute)
 
@@ -189,7 +194,17 @@ type objectHealthChecker interface {
 	Health(ctx context.Context) error
 }
 
-func productionReadinessChecker(root config.Config, service *app.Service, pool *pgxpool.Pool, objects objectHealthChecker) httpserver.ReadinessChecker {
+func newRedisClient(cfg config.Config) *redisstore.Client {
+	if strings.TrimSpace(cfg.RedisAddr) == "" {
+		return nil
+	}
+	return redisstore.New(redisstore.Options{
+		Addr:     cfg.RedisAddr,
+		Password: cfg.RedisPassword,
+	})
+}
+
+func productionReadinessChecker(root config.Config, service *app.Service, pool *pgxpool.Pool, objects objectHealthChecker, redisClient *redisstore.Client) httpserver.ReadinessChecker {
 	return func(ctx context.Context) []httpserver.ReadinessComponent {
 		cfg := root
 		if service != nil {
@@ -206,7 +221,12 @@ func productionReadinessChecker(root config.Config, service *app.Service, pool *
 				return objects.Health(checkCtx)
 			}),
 			readinessCheck(ctx, "redis", func(checkCtx context.Context) error {
-				return tcpReadiness(checkCtx, cfg.RedisAddr)
+				if redisClient != nil && redisClient.Addr() == strings.TrimSpace(cfg.RedisAddr) {
+					return redisClient.Ping(checkCtx)
+				}
+				temp := redisstore.New(redisstore.Options{Addr: cfg.RedisAddr, Password: cfg.RedisPassword})
+				defer temp.Close()
+				return temp.Ping(checkCtx)
 			}),
 			scannerReadinessComponent(ctx, cfg),
 			readinessCheck(ctx, "worker_queue", func(checkCtx context.Context) error {
@@ -304,6 +324,28 @@ func tcpReadiness(ctx context.Context, address string) error {
 	return conn.Close()
 }
 
+func parsePostgresPoolConfig(cfg config.Config) (*pgxpool.Config, error) {
+	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.DatabaseMaxConns > 0 {
+		poolCfg.MaxConns = int32(cfg.DatabaseMaxConns)
+		if poolCfg.MinConns > poolCfg.MaxConns {
+			poolCfg.MinConns = poolCfg.MaxConns
+		}
+	}
+	return poolCfg, nil
+}
+
+func openPostgresPool(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
+	poolCfg, err := parsePostgresPoolConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return pgxpool.NewWithConfig(ctx, poolCfg)
+}
+
 func newProductionService(ctx context.Context, cfg config.Config) (*app.Service, *pgxpool.Pool, *objectstore.DynamicS3Store, error) {
 	key, err := cfg.DecodeConfigEncryptionKey()
 	if err != nil {
@@ -313,7 +355,7 @@ func newProductionService(ctx context.Context, cfg config.Config) (*app.Service,
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := openPostgresPool(ctx, cfg)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("postgres pool setup: %w", err)
 	}
@@ -723,7 +765,7 @@ func loadManagedProductionConfig(root config.Config) (config.Config, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	pool, err := pgxpool.New(ctx, root.DatabaseURL)
+	pool, err := openPostgresPool(ctx, root)
 	if err != nil {
 		return config.Config{}, fmt.Errorf("connect to managed config database: %w", err)
 	}
@@ -1184,6 +1226,14 @@ func runWorker(args []string, stdout io.Writer, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
+	if workerRedis := newRedisClient(cfg); workerRedis != nil {
+		defer workerRedis.Close()
+		service.AddStatusNotifier(func(scopes ...string) {
+			pubCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			_ = workerRedis.Publish(pubCtx, redisstore.StatusChannel, strings.Join(scopes, "\n"))
+		})
+	}
 	mailSender := mailer.NewDynamicSender(logger)
 	scan := scanner.NewDynamic()
 	if err := service.SetRuntimeConfigChangeHook(func(runtimeCfg app.RuntimeConfig, effective config.Config) error {
@@ -1300,7 +1350,7 @@ func createAdminInDatabase(ctx context.Context, email string, password string) (
 	cfg := config.FromEnv()
 	cfg.BootstrapAdminEmail = ""
 	cfg.BootstrapAdminPassword = ""
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := openPostgresPool(ctx, cfg)
 	if err != nil {
 		return app.UserView{}, fmt.Errorf("postgres pool setup: %w", err)
 	}

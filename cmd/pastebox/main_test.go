@@ -1315,3 +1315,20 @@ func setValidProductionEnv(t *testing.T) {
 	t.Setenv("PASTEBOX_WAL_ARCHIVE_MAX_AGE_SECONDS", "900")
 	t.Setenv("PASTEBOX_WAL_ARCHIVE_WAIT_SECONDS", "60")
 }
+
+func TestParsePostgresPoolConfigAppliesMaxConnsAndClampsMinConns(t *testing.T) {
+	cfg := config.Config{
+		DatabaseURL:      "postgres://pastebox:pastebox@localhost:5432/pastebox?sslmode=disable&pool_min_conns=8",
+		DatabaseMaxConns: 4,
+	}
+	poolCfg, err := parsePostgresPoolConfig(cfg)
+	if err != nil {
+		t.Fatalf("parsePostgresPoolConfig: %v", err)
+	}
+	if poolCfg.MaxConns != 4 {
+		t.Fatalf("expected MaxConns=4, got %d", poolCfg.MaxConns)
+	}
+	if poolCfg.MinConns != 4 {
+		t.Fatalf("expected MinConns clamped to 4, got %d", poolCfg.MinConns)
+	}
+}

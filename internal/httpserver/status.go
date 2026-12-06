@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +84,75 @@ func (l *statusStreamLimiter) release(scope string) {
 	}
 	if l.total > 0 {
 		l.total--
+	}
+}
+
+type statusBroadcaster struct {
+	mu   sync.Mutex
+	subs map[string]map[chan struct{}]struct{}
+}
+
+func (b *statusBroadcaster) subscribe(scope string) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	b.mu.Lock()
+	if b.subs == nil {
+		b.subs = map[string]map[chan struct{}]struct{}{}
+	}
+	if b.subs[scope] == nil {
+		b.subs[scope] = map[chan struct{}]struct{}{}
+	}
+	b.subs[scope][ch] = struct{}{}
+	b.mu.Unlock()
+
+	var once sync.Once
+	return ch, func() {
+		once.Do(func() {
+			b.mu.Lock()
+			if set := b.subs[scope]; set != nil {
+				delete(set, ch)
+				if len(set) == 0 {
+					delete(b.subs, scope)
+				}
+			}
+			b.mu.Unlock()
+		})
+	}
+}
+
+func (b *statusBroadcaster) notifyLocal(scopes ...string) {
+	if len(scopes) == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, raw := range scopes {
+		scope := strings.TrimSpace(raw)
+		if scope == "" {
+			continue
+		}
+		for ch := range b.subs[scope] {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
+func (s *Server) NotifyStatusScopes(scopes ...string) {
+	if s == nil || len(scopes) == 0 {
+		return
+	}
+	s.statusHub.notifyLocal(scopes...)
+	s.redisMu.RLock()
+	pubCh := s.redisPubCh
+	s.redisMu.RUnlock()
+	if pubCh != nil {
+		payload := strings.Join(scopes, "\n")
+		select {
+		case pubCh <- payload:
+		default:
+		}
 	}
 }
 
@@ -190,10 +260,44 @@ func (s *Server) streamStatus(w http.ResponseWriter, r *http.Request, scope stat
 	s.logger.Debug("status stream opened", "scope", scope.Kind)
 	defer s.logger.Debug("status stream closed", "scope", scope.Kind)
 
+	wakeupCh, unsubscribe := s.statusHub.subscribe(scope.Key)
+	defer unsubscribe()
 	tick := time.NewTicker(s.statusSyncIntervalOrDefault())
 	defer tick.Stop()
 	ping := time.NewTicker(statusStreamPingInterval)
 	defer ping.Stop()
+
+	pushIfChanged := func() bool {
+		payload, err := read(ctx)
+		if err != nil {
+			if statusStreamEnded(err) {
+				// The credential lapsed or the account went away: the
+				// stream says so instead of looking like a network failure.
+				_ = writeStatusEvent(w, "closed", closedStatusPayload(statusStreamClosedUnauthorized))
+				flusher.Flush()
+				return false
+			}
+			// A transient store failure only skips a tick, so a short
+			// outage does not disconnect every open page.
+			s.logger.Warn("status stream read failed", "scope", scope.Kind, "error", err)
+			return true
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			s.logger.Warn("status stream encode failed", "scope", scope.Kind, "error", err)
+			return true
+		}
+		if bytes.Equal(encoded, last) {
+			return true
+		}
+		last = encoded
+		if err := writeStatusEvent(w, "status", last); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -208,34 +312,14 @@ func (s *Server) streamStatus(w http.ResponseWriter, r *http.Request, scope stat
 				return
 			}
 			flusher.Flush()
-		case <-tick.C:
-			payload, err := read(ctx)
-			if err != nil {
-				if statusStreamEnded(err) {
-					// The credential lapsed or the account went away: the
-					// stream says so instead of looking like a network failure.
-					_ = writeStatusEvent(w, "closed", closedStatusPayload(statusStreamClosedUnauthorized))
-					flusher.Flush()
-					return
-				}
-				// A transient store failure only skips a tick, so a short
-				// outage does not disconnect every open page.
-				s.logger.Warn("status stream read failed", "scope", scope.Kind, "error", err)
-				continue
-			}
-			encoded, err := json.Marshal(payload)
-			if err != nil {
-				s.logger.Warn("status stream encode failed", "scope", scope.Kind, "error", err)
-				continue
-			}
-			if bytes.Equal(encoded, last) {
-				continue
-			}
-			last = encoded
-			if err := writeStatusEvent(w, "status", last); err != nil {
+		case <-wakeupCh:
+			if !pushIfChanged() {
 				return
 			}
-			flusher.Flush()
+		case <-tick.C:
+			if !pushIfChanged() {
+				return
+			}
 		}
 	}
 }

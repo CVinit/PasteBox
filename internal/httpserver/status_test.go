@@ -449,6 +449,9 @@ func TestShareStatusStreamReportsDestructionAcrossDevices(t *testing.T) {
 	assertStatus(t, complete, http.StatusOK)
 
 	destroyed := stream.nextTransferStatus()
+	if destroyed.State == app.TransferStatusStateExhausted {
+		destroyed = stream.nextTransferStatus()
+	}
 	if destroyed.State != app.TransferStatusStateDestroyed {
 		t.Fatalf("expected the terminal state to reach the sender, got %#v", destroyed)
 	}

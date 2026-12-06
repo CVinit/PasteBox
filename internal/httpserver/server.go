@@ -37,6 +37,7 @@ import (
 	"pastebox/internal/app"
 	"pastebox/internal/config"
 	"pastebox/internal/plans"
+	"pastebox/internal/redisstore"
 )
 
 const (
@@ -92,6 +93,10 @@ type Server struct {
 	// statusStreams bounds the open status subscriptions, so the live channel
 	// cannot be turned into an unbounded number of goroutines and store reads.
 	statusStreams statusStreamLimiter
+	statusHub     statusBroadcaster
+	redisMu       sync.RWMutex
+	redis         *redisstore.Client
+	redisPubCh    chan string
 	// router is the built handler. The server serves it itself so the process
 	// can reach the open subscriptions at shutdown.
 	router http.Handler
@@ -101,8 +106,12 @@ type Server struct {
 	statusSyncInterval time.Duration
 	// streamShutdown is closed once when the process stops listening, so an open
 	// subscription ends instead of holding the shutdown open until it times out.
-	streamShutdown     chan struct{}
-	streamShutdownOnce sync.Once
+	streamShutdown       chan struct{}
+	streamShutdownOnce   sync.Once
+	readinessCacheMu     sync.Mutex
+	cachedReadiness      []ReadinessComponent
+	cachedReadinessUntil time.Time
+	readinessCacheTTL    time.Duration
 }
 
 // ServeHTTP makes the built routes the server's own handler.
@@ -210,11 +219,62 @@ func NewWithServiceAndReadiness(cfg config.Config, logger *slog.Logger, service 
 		statusStreams: statusStreamLimiter{
 			scopes: map[string]int{},
 		},
+		statusHub: statusBroadcaster{
+			subs: map[string]map[chan struct{}]struct{}{},
+		},
 		statusSyncInterval: DefaultStatusSyncInterval,
 		streamShutdown:     make(chan struct{}),
+		readinessCacheTTL:  3 * time.Second,
 	}
+	service.AddStatusNotifier(server.NotifyStatusScopes)
 	server.router = server.routes()
 	return server
+}
+
+func (s *Server) AttachRedis(ctx context.Context, client *redisstore.Client) {
+	if s == nil || client == nil || !client.Configured() {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	pubCh := make(chan string, 256)
+	s.redisMu.Lock()
+	s.redis = client
+	s.redisPubCh = pubCh
+	s.redisMu.Unlock()
+
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.streamShutdown:
+				return
+			case payload := <-pubCh:
+				pubCtx, cancel := context.WithTimeout(ctx, time.Second)
+				if err := client.Publish(pubCtx, redisstore.StatusChannel, payload); err != nil && s.logger != nil {
+					s.logger.Debug("redis status publish skipped", "error", err)
+				}
+				cancel()
+			}
+		}
+	}()
+
+	go func() {
+		subCtx, cancel := context.WithCancel(ctx)
+		go func() {
+			select {
+			case <-ctx.Done():
+			case <-s.streamShutdown:
+			}
+			cancel()
+		}()
+		_ = client.Subscribe(subCtx, redisstore.StatusChannel, func(msg string) {
+			scopes := strings.Split(msg, "\n")
+			s.statusHub.notifyLocal(scopes...)
+		})
+	}()
 }
 
 func (s *Server) currentConfig() config.Config {
@@ -231,6 +291,7 @@ func (s *Server) routes() http.Handler {
 	r.Use(s.secureHeaders)
 	r.Use(s.cors)
 	r.Use(s.logRequests)
+	r.Use(s.withRequestSessionCache)
 	r.Use(s.rateLimit)
 
 	r.Get("/healthz", s.healthz)
@@ -426,8 +487,39 @@ func (s *Server) validMetricsToken(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(strings.TrimSpace(token)), []byte(expected)) == 1
 }
 
+func (s *Server) cachedReadinessComponents(ctx context.Context) []ReadinessComponent {
+	now := time.Now()
+	s.readinessCacheMu.Lock()
+	if len(s.cachedReadiness) > 0 && now.Before(s.cachedReadinessUntil) {
+		cached := append([]ReadinessComponent(nil), s.cachedReadiness...)
+		s.readinessCacheMu.Unlock()
+		return cached
+	}
+	s.readinessCacheMu.Unlock()
+
+	components := s.readiness(ctx)
+	healthy := true
+	for _, component := range components {
+		if component.Status != "ok" && component.Status != "skipped" {
+			healthy = false
+			break
+		}
+	}
+	ttl := s.readinessCacheTTL
+	if ttl > 0 {
+		if !healthy && ttl > time.Second {
+			ttl = time.Second
+		}
+		s.readinessCacheMu.Lock()
+		s.cachedReadiness = append([]ReadinessComponent(nil), components...)
+		s.cachedReadinessUntil = time.Now().Add(ttl)
+		s.readinessCacheMu.Unlock()
+	}
+	return components
+}
+
 func (s *Server) writeReadiness(w http.ResponseWriter, r *http.Request) {
-	components := s.readiness(r.Context())
+	components := s.cachedReadinessComponents(r.Context())
 	status := "ready"
 	for _, component := range components {
 		if component.Status != "ok" && component.Status != "skipped" {
@@ -444,7 +536,7 @@ func (s *Server) writeReadiness(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) prometheusMetrics(ctx context.Context) string {
 	var b strings.Builder
-	components := s.readiness(ctx)
+	components := s.cachedReadinessComponents(ctx)
 	ready := 1
 	for _, component := range components {
 		if component.Status != "ok" && component.Status != "skipped" {
@@ -1289,11 +1381,11 @@ func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	download, err := s.app.OpenAttachmentWithContext(r.Context(), user.ID, chi.URLParam(r, "attachmentID"))
+	download, err := s.app.OpenAttachmentRangeWithContext(r.Context(), user.ID, chi.URLParam(r, "attachmentID"), r.Header.Get("Range"), true)
 	if s.handleErr(w, err) {
 		return
 	}
-	s.logger.Debug("attachment download opened", "user_id", user.ID, "attachment_id", download.Attachment.ID, "size", download.Size, "content_type", download.Attachment.ContentType)
+	s.logger.Debug("attachment download opened", "user_id", user.ID, "attachment_id", download.Attachment.ID, "size", download.Size, "partial", download.Partial, "redirected", download.RedirectURL != "", "content_type", download.Attachment.ContentType)
 	s.writeDownloadStream(w, download)
 }
 
@@ -1383,18 +1475,20 @@ func (s *Server) downloadSharedAttachment(w http.ResponseWriter, r *http.Request
 	// A transfer-backed share is served only to a live claim session; a legacy
 	// share keeps the short-lived page-access grant. The app decides which one
 	// applies, so the 15-minute grant is never a way around the claim quota.
-	download, err := s.app.OpenSharedAttachmentWithClaimOrAccessGrantContext(
+	download, err := s.app.OpenSharedAttachmentRangeWithClaimOrAccessGrantContext(
 		r.Context(),
 		token,
 		s.transferClaimToken(r),
 		s.validShareAccessCookie(r, token, viewerID),
 		chi.URLParam(r, "attachmentID"),
 		viewerID,
+		r.Header.Get("Range"),
+		true,
 	)
 	if s.handleErr(w, err) {
 		return
 	}
-	s.logger.Debug("shared attachment download opened", "attachment_id", download.Attachment.ID, "share_token_route", "/api/v1/shares/{token}/attachments/{attachmentID}/download", "viewer_authenticated", viewerID != "", "size", download.Size)
+	s.logger.Debug("shared attachment download opened", "attachment_id", download.Attachment.ID, "share_token_route", "/api/v1/shares/{token}/attachments/{attachmentID}/download", "viewer_authenticated", viewerID != "", "size", download.Size, "partial", download.Partial, "redirected", download.RedirectURL != "")
 	s.writeDownloadStream(w, download)
 }
 
@@ -2146,7 +2240,27 @@ func (s *Server) rateLimit(next http.Handler) http.Handler {
 		if userID := s.rateLimitUserID(r); userID != "" {
 			keys = append(keys, rule.Category+":user:"+userID)
 		}
-		if allowed, retryAfter := s.rateLimiter.allow(keys, rule.Limit, rule.Window, time.Now().UTC()); !allowed {
+		now := time.Now().UTC()
+		allowed := true
+		retryAfter := 0
+		usedRedis := false
+		s.redisMu.RLock()
+		redisClient := s.redis
+		s.redisMu.RUnlock()
+		if redisClient != nil && redisClient.Configured() {
+			rAllowed, rRetryAfter, rErr := redisClient.AllowFixedWindow(r.Context(), keys, rule.Limit, rule.Window, now)
+			if rErr == nil {
+				allowed = rAllowed
+				retryAfter = rRetryAfter
+				usedRedis = true
+			} else if s.logger != nil {
+				s.logger.Debug("redis rate limiter unavailable, falling back to local memory", "error", rErr)
+			}
+		}
+		if !usedRedis {
+			allowed, retryAfter = s.rateLimiter.allow(keys, rule.Limit, rule.Window, now)
+		}
+		if !allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited", "message": "too many requests"})
 			return
@@ -2206,13 +2320,53 @@ func (s *Server) rateLimitRule(r *http.Request) (rateLimitRule, bool) {
 	}
 }
 
-func (s *Server) rateLimitUserID(r *http.Request) string {
+type requestSessionContextKey struct{}
+
+type requestSessionState struct {
+	mu       sync.Mutex
+	resolved bool
+	token    string
+	user     app.UserView
+	err      error
+}
+
+func (s *Server) withRequestSessionCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithValue(r.Context(), requestSessionContextKey{}, &requestSessionState{})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) sessionUser(r *http.Request) (app.UserView, bool, error) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return ""
+		return app.UserView{}, false, nil
 	}
-	user, err := s.app.UserForSessionWithContext(r.Context(), cookie.Value)
-	if err != nil {
+	if state, ok := r.Context().Value(requestSessionContextKey{}).(*requestSessionState); ok && state != nil {
+		state.mu.Lock()
+		if state.resolved && state.token == cookie.Value {
+			user, cachedErr := state.user, state.err
+			state.mu.Unlock()
+			return user, true, cachedErr
+		}
+		state.mu.Unlock()
+
+		user, lookupErr := s.app.UserForSessionWithContext(r.Context(), cookie.Value)
+		state.mu.Lock()
+		state.resolved = true
+		state.token = cookie.Value
+		state.user = user
+		state.err = lookupErr
+		state.mu.Unlock()
+		return user, true, lookupErr
+	}
+	user, lookupErr := s.app.UserForSessionWithContext(r.Context(), cookie.Value)
+	return user, true, lookupErr
+}
+
+func (s *Server) rateLimitUserID(r *http.Request) string {
+	user, hasCookie, err := s.sessionUser(r)
+	if !hasCookie || err != nil {
 		return ""
 	}
 	return user.ID
@@ -2443,12 +2597,11 @@ func (s *Server) decodeLimited(w http.ResponseWriter, r *http.Request, target an
 }
 
 func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (app.UserView, bool) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil || cookie.Value == "" {
+	user, hasCookie, err := s.sessionUser(r)
+	if !hasCookie {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthenticated", "message": "login required"})
 		return app.UserView{}, false
 	}
-	user, err := s.app.UserForSessionWithContext(r.Context(), cookie.Value)
 	if s.handleErr(w, err) {
 		return app.UserView{}, false
 	}
@@ -2456,12 +2609,8 @@ func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (app.UserVi
 }
 
 func (s *Server) optionalUserID(r *http.Request) string {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil || cookie.Value == "" {
-		return ""
-	}
-	user, err := s.app.UserForSessionWithContext(r.Context(), cookie.Value)
-	if err != nil {
+	user, hasCookie, err := s.sessionUser(r)
+	if !hasCookie || err != nil {
 		return ""
 	}
 	return user.ID
@@ -3341,6 +3490,11 @@ func (s *Server) handleErr(w http.ResponseWriter, err error) bool {
 	if err == nil {
 		return false
 	}
+	var rangeErr *app.RangeNotSatisfiableError
+	if errors.As(err, &rangeErr) {
+		w.Header().Set("Accept-Ranges", "bytes")
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", rangeErr.TotalSize))
+	}
 	var appErr *app.Error
 	if errors.As(err, &appErr) && appErr.RetryAfterSeconds > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(appErr.RetryAfterSeconds))
@@ -3351,41 +3505,47 @@ func (s *Server) handleErr(w http.ResponseWriter, err error) bool {
 }
 
 func (s *Server) writeDownloadStream(w http.ResponseWriter, download app.AttachmentDownload) {
-	defer download.Body.Close()
+	if download.Body != nil {
+		defer download.Body.Close()
+	}
 	attachment := download.Attachment
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if download.ETag != "" {
+		w.Header().Set("ETag", download.ETag)
+	} else if attachment.SHA256 != "" {
+		w.Header().Set("ETag", `"`+attachment.SHA256+`"`)
+	}
+	if download.RedirectURL != "" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Location", download.RedirectURL)
+		w.WriteHeader(http.StatusTemporaryRedirect)
+		return
+	}
 	contentType := attachment.ContentType
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", formatAttachmentDisposition(attachment.FileName))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if download.Size >= 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(download.Size, 10))
 	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, download.Body)
+	if download.Partial {
+		if download.ContentRange != "" {
+			w.Header().Set("Content-Range", download.ContentRange)
+		}
+		w.WriteHeader(http.StatusPartialContent)
+	} else {
+		w.WriteHeader(http.StatusOK)
+	}
+	if download.Body != nil {
+		_, _ = io.Copy(w, download.Body)
+	}
 }
 
 func formatAttachmentDisposition(fileName string) string {
-	clean := sanitizeHeaderValue(fileName)
-	if clean == "" {
-		clean = "attachment"
-	}
-	var ascii strings.Builder
-	ascii.Grow(len(clean))
-	for _, r := range clean {
-		if r >= 0x20 && r <= 0x7e && r != '"' && r != '\\' {
-			ascii.WriteRune(r)
-		} else {
-			ascii.WriteByte('_')
-		}
-	}
-	fallback := strings.TrimSpace(ascii.String())
-	if fallback == "" {
-		fallback = "attachment"
-	}
-	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + url.PathEscape(clean)
+	return app.FormatAttachmentDisposition(fileName)
 }
 
 // guestUploadMultipart runs the guest credential handshake shared by guest
