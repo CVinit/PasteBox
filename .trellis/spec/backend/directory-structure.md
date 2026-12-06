@@ -20,20 +20,37 @@ packages such as `plans`, `auth`, `pastes`, `attachments`, `shares`, `quota`,
 
 ```
 cmd/pastebox/
-├── main.go              # process startup, logger, graceful shutdown
+├── main.go                       # process startup, logger, graceful shutdown
 internal/
-├── app/                 # product domain rules, transfers, shares, quotas, admin
-├── config/              # env-driven and managed runtime config
-├── configcrypto/        # AES-GCM encryption for runtime config secrets
-├── httpserver/          # Chi router, API handlers, SSE streams, static fallback
-│   └── static/          # embedded frontend SPA build
-├── mailer/              # SMTP and log mail senders
-├── objectstore/         # S3 multipart upload, HTTP Range, and presigned GET
-├── plans/               # membership plan catalog and limits
-├── postgres/            # PostgreSQL repositories and migrations
-├── redisstore/          # zero-dependency RESP2 client for rate limits and SSE Pub/Sub
-├── scanner/             # ClamAV streaming and heuristic malware scanners
-└── worker/              # background job and mail queue runner
+├── app/                          # product domain rules, transfers, shares, quotas, admin
+│   ├── service.go                # core service state, pastes, shares, billing, cleanup
+│   ├── transfer.go               # transfer manifests, claims, pickup codes, SSE snapshots
+│   ├── runtime_control.go        # runtime config model, load/refresh/persistence
+│   ├── managed_config.go         # managed config updates, secret rebinding, prod URL rules
+│   ├── provider_probes_alerts.go # Turnstile, Telegram alerts, provider probes, metrics panel
+│   └── guest_uploads.go          # anonymous guest paste/attachment/share mapping
+├── config/                       # env-driven and managed runtime config
+├── configcrypto/                 # AES-GCM encryption for runtime config secrets
+├── httpserver/                   # Chi router, API handlers, SSE streams, static fallback
+│   ├── server.go                 # Server struct, route wiring, JSON decode, static fallback
+│   ├── observability.go          # /healthz, cached /readyz, Prometheus /metrics, access log
+│   ├── middleware_security.go    # security headers, CORS, CSRF, rate limits, trusted proxy IP
+│   ├── oauth.go                  # Google/GitHub OAuth redirect, state HMAC, token exchange
+│   ├── webhooks.go               # Stripe and Epusdt signature verification and callbacks
+│   ├── handlers_auth.go          # registration, login, verification, profile, deletion
+│   ├── handlers_content.go       # pastes, Range/presigned downloads, shares, pickups, reports
+│   ├── handlers_billing_support.go # plans, prices, orders, redemptions, support contacts
+│   ├── handlers_admin.go         # admin dashboard, runtime/managed config, queues, catalog
+│   ├── transfer_handlers.go      # user/guest transfer lifecycle endpoints
+│   ├── status_handlers.go        # account and share SSE status streams
+│   └── static/                   # embedded frontend SPA build
+├── mailer/                       # SMTP and log mail senders
+├── objectstore/                  # S3 multipart upload, HTTP Range, and presigned GET
+├── plans/                        # membership plan catalog and limits
+├── postgres/                     # PostgreSQL repositories and migrations
+├── redisstore/                   # zero-dependency RESP2 client for rate limits and SSE Pub/Sub
+├── scanner/                      # ClamAV streaming and heuristic malware scanners
+└── worker/                       # background job and mail queue runner
 ```
 
 ---

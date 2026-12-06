@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Verify split backend files match directory structure spec"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Verify zero regression on backend contracts"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "Verify frontend feature modules and naming conventions"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Verify frontend build, chunks, and tests"}

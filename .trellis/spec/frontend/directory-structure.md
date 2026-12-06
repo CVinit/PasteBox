@@ -20,22 +20,47 @@ web/
 ├── package.json
 ├── vite.config.ts
 └── src/
-    ├── api.ts          # API response types and fetch helpers
-    ├── App.tsx         # current product workspace shell
-    ├── main.tsx        # React root mounting
-    └── styles.css      # app-level styles until a component system is added
+    ├── api.ts                     # typed API client, response contracts, formatters
+    ├── types.ts                   # shared UI domain types and default state constants
+    ├── statusSync.ts              # SSE status stream hook and connection state
+    ├── transferQueue.ts           # idempotent file/text transfer queue hooks
+    ├── AdminManagement.tsx        # paged user/file/share managers, audit table, adminCopy
+    ├── AdminSelect.tsx            # accessible portal combobox for admin forms
+    ├── App.tsx                    # top-level route coordinator, session/workspace state, lazy Suspense shell
+    ├── main.tsx                   # React root mounting
+    ├── styles.css                 # design tokens and responsive stylesheet
+    ├── i18n/
+    │   ├── locale.ts              # locale detection and normalization (en, zh-CN, zh-TW, es)
+    │   ├── baseCopy.ts            # English and Simplified Chinese base dictionary
+    │   ├── copy.ts                # full 4-locale dictionary and public copyFor(locale)
+    │   ├── transferCopy.ts        # transfer/pickup/status-stream localized copy
+    │   ├── statusCopy.ts          # order lifecycle and attachment scan status presentation
+    │   ├── landingCopy.ts         # landing/auth marketing copy (isolated to lazy chunks)
+    │   ├── guestCopy.ts           # guest workbench copy (isolated to lazy LandingPage chunk)
+    │   └── index.ts               # public i18n barrel exports
+    └── features/
+        ├── shared/
+        │   ├── routing.ts         # /s/<token>, /login, /legal/*, and /app/<view> URL helpers
+        │   ├── transferHelpers.ts # send limits, queue status, pickup parsing, expiry ladder
+        │   ├── TurnstileWidget.tsx# Cloudflare Turnstile challenge wrapper
+        │   ├── Footers.tsx        # UsageBoundaryNotice, PublicFooter, WorkspaceFooter, Panel
+        │   └── TransferControls.tsx # SendModeTabs, SendQueueList, SendSettingsFields, SendShareResult
+        ├── legal/                 # lazy chunk: legalPages.ts + PublicPageScreen.tsx
+        ├── share/                 # lazy chunk: PublicShareScreen.tsx, TransferClaimPanel.tsx, PickupEntry.tsx
+        ├── auth/                  # lazy chunk: AuthScreen.tsx
+        ├── landing/               # lazy chunk: LandingPage.tsx + GuestWorkbench.tsx
+        ├── workspace/             # lazy chunk: WorkspaceView.tsx, PasteList, PasteEditor, ShareBox, SendRecordsPanel, BillingPanel, SettingsPanel
+        └── admin/                 # lazy chunk: AdminConsole.tsx, adminDataLoader.ts, adminLabels.ts, ManagedConfigEditor.tsx, AdminFields.tsx
 ```
 
 ---
 
 ## Module Organization
 
-- Keep API response types and fetch helpers in `src/api.ts` until the file grows
-  large enough to split by feature.
-- New product areas should move toward `src/features/<feature>/...` once there
-  are multiple components, hooks, or types for that area.
-- Keep app-wide layout in `App.tsx` only while the shell is small; extract
-  repeated controls into components before duplicating them.
+- Keep API response types and fetch helpers in `src/api.ts`.
+- Route-level surfaces (`PublicPageScreen`, `PublicShareScreen`, `AuthScreen`, `LandingPage`, `WorkspaceView`, `BillingPanel`, `SettingsPanel`, `AdminConsole`) must use `React.lazy` + `<Suspense>` so share pickup (`/s/<token>`) never bundles `AdminConsole`, `AdminManagement`, `AdminSelect`, or legal document prose.
+- Keep `copyFor(locale)` in `src/i18n/copy.ts` free of `AdminManagement.tsx` imports; admin components must use `adminCopyFor(locale)` from `src/features/admin/adminLabels.ts`.
+- Workspace views synchronize with `/app/<view>` (`/app/inbox`, `/app/sends`, `/app/shared`, `/app/billing`, `/app/settings`, `/app/admin`) while preserving `/app` compatibility and browser `popstate` back/forward navigation.
 
 ---
 
@@ -116,7 +141,8 @@ const freeStorage = formatBytes(plan.activeStorageBytes);
 ### 2. Signatures
 
 - Typed client file: `web/src/api.ts`
-- Admin UI shell: `web/src/App.tsx`
+- Admin UI shell: `web/src/features/admin/AdminConsole.tsx` (lazy-loaded from `web/src/features/workspace/WorkspaceView.tsx`)
+- Per-tab data loader: `fetchAdminTabSlice(client, tab, options)` in `web/src/features/admin/adminDataLoader.ts`
 - Endpoints:
   `GET/PATCH /api/v1/admin/runtime-config`,
   `GET /api/v1/admin/runtime-panel`,
@@ -144,7 +170,8 @@ const freeStorage = formatBytes(plan.activeStorageBytes);
   configured/missing env state, provider name, non-sensitive fields, and last
   test status.
 - New visible admin copy must be added to every supported locale in
-  `copyFor(locale)`.
+  `adminCopy` (`web/src/AdminManagement.tsx`) or `copy` (`web/src/i18n/copy.ts`) and read via `adminCopyFor(locale)`.
+- Admin tabs must load data on demand via `fetchAdminTabSlice` instead of firing all 11 admin endpoints simultaneously on console open; switching between `guest`, `security`, and `configuration` must preserve already-loaded `runtimeConfig` / `managedConfig` drafts unless `force: true` is requested.
 
 ### 4. Validation & Error Matrix
 

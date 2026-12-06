@@ -1,0 +1,7 @@
+{"file": ".trellis/workflow.md", "reason": "Trellis workflow phases and quality gates"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer contract invariants during modularization"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Shared helper and component extraction rules"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Backend package and file layout conventions"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Backend observability, security, and handler contracts"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "Frontend feature directory and naming conventions"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Frontend type-check, formatting, and test requirements"}
