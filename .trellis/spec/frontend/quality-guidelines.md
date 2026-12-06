@@ -19,6 +19,8 @@ TypeScript strict, and build with Vite.
 - Do not duplicate backend plan limits in UI code except for the documented
   local development fallback in `src/api.ts`.
 - Do not use `any` for backend API response types.
+- Do not render user paste or Markdown content with `dangerouslySetInnerHTML`,
+  and never allow `javascript:`, `vbscript:`, or `data:` URLs in rendered links.
 - Do not add visible instructional text explaining UI mechanics unless it is a
   real product label or placeholder.
 

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Backend package layout, HTTP routes, CLI subcommands, and migration rules"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "Modular frontend layout, lazy route chunks, and typed API contracts"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Component lazy-loading, props, styling, and accessibility conventions"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Form boundaries, scan/order status gates, locale rules, and responsive contracts"}

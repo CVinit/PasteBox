@@ -20,10 +20,15 @@ packages such as `plans`, `auth`, `pastes`, `attachments`, `shares`, `quota`,
 
 ```
 cmd/pastebox/
-├── main.go                       # process startup, logger, graceful shutdown
+├── main.go                       # process startup, logger, graceful shutdown, CLI router
+├── cli_send.go                   # `pastebox send` streaming CLI transfer subcommand
 internal/
 ├── app/                          # product domain rules, transfers, shares, quotas, admin
-│   ├── service.go                # core service state, pastes, shares, billing, cleanup
+│   ├── app.go                    # core Service struct, constructors, and state locks
+│   ├── archive_streams.go        # streaming multi-attachment ZIP archive downloads (owner & share)
+│   ├── billing.go                # plan pricing, order creation, Stripe/Epusdt webhook settlement
+│   ├── billing_providers.go      # live Stripe Checkout Session & Epusdt create-transaction clients
+│   ├── api_tokens.go             # personal `pbx_` API tokens (SHA-256 hash, send/read/full scopes)
 │   ├── transfer.go               # transfer manifests, claims, pickup codes, SSE snapshots
 │   ├── runtime_control.go        # runtime config model, load/refresh/persistence
 │   ├── managed_config.go         # managed config updates, secret rebinding, prod URL rules
@@ -34,11 +39,11 @@ internal/
 ├── httpserver/                   # Chi router, API handlers, SSE streams, static fallback
 │   ├── server.go                 # Server struct, route wiring, JSON decode, static fallback
 │   ├── observability.go          # /healthz, cached /readyz, Prometheus /metrics, access log
-│   ├── middleware_security.go    # security headers, CORS, CSRF, rate limits, trusted proxy IP
+│   ├── middleware_security.go    # security headers, CORS, CSRF, Bearer API token scopes, rate limits
 │   ├── oauth.go                  # Google/GitHub OAuth redirect, state HMAC, token exchange
 │   ├── webhooks.go               # Stripe and Epusdt signature verification and callbacks
-│   ├── handlers_auth.go          # registration, login, verification, profile, deletion
-│   ├── handlers_content.go       # pastes, Range/presigned downloads, shares, pickups, reports
+│   ├── handlers_auth.go          # registration, login, verification, profile, API tokens, deletion
+│   ├── handlers_content.go       # pastes, Range/presigned/ZIP downloads, shares, pickups, reports
 │   ├── handlers_billing_support.go # plans, prices, orders, redemptions, support contacts
 │   ├── handlers_admin.go         # admin dashboard, runtime/managed config, queues, catalog
 │   ├── transfer_handlers.go      # user/guest transfer lifecycle endpoints
@@ -47,7 +52,7 @@ internal/
 ├── mailer/                       # SMTP and log mail senders
 ├── objectstore/                  # S3 multipart upload, HTTP Range, and presigned GET
 ├── plans/                        # membership plan catalog and limits
-├── postgres/                     # PostgreSQL repositories and migrations
+├── postgres/                     # PostgreSQL repositories and migrations (000001..000015)
 ├── redisstore/                   # zero-dependency RESP2 client for rate limits and SSE Pub/Sub
 ├── scanner/                      # ClamAV streaming and heuristic malware scanners
 └── worker/                       # background job and mail queue runner

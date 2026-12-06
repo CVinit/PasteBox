@@ -30,8 +30,9 @@ web/
     ├── main.tsx                   # React root mounting
     ├── styles.css                 # design tokens and responsive stylesheet
     ├── i18n/
-    │   ├── locale.ts              # locale detection and normalization (en, zh-CN, zh-TW, es)
+    │   ├── locale.ts              # locale detection, URL override, and localStorage persistence
     │   ├── baseCopy.ts            # English and Simplified Chinese base dictionary
+    │   ├── phase4Copy.ts          # 4-locale dictionary for QR, ZIP, preview, tokens, dark mode
     │   ├── copy.ts                # full 4-locale dictionary and public copyFor(locale)
     │   ├── transferCopy.ts        # transfer/pickup/status-stream localized copy
     │   ├── statusCopy.ts          # order lifecycle and attachment scan status presentation
@@ -42,6 +43,9 @@ web/
         ├── shared/
         │   ├── routing.ts         # /s/<token>, /login, /legal/*, and /app/<view> URL helpers
         │   ├── transferHelpers.ts # send limits, queue status, pickup parsing, expiry ladder
+        │   ├── AppearanceControls.tsx # anonymous 4-locale switcher, theme toggle, QR/Web Share strip
+        │   ├── QrCodeSvg.tsx      # zero-dependency ISO/IEC 18004 SVG QR Code encoder
+        │   ├── RichContentView.tsx# code syntax highlighting, safe AST Markdown preview, ImageLightbox
         │   ├── TurnstileWidget.tsx# Cloudflare Turnstile challenge wrapper
         │   ├── Footers.tsx        # UsageBoundaryNotice, PublicFooter, WorkspaceFooter, Panel
         │   └── TransferControls.tsx # SendModeTabs, SendQueueList, SendSettingsFields, SendShareResult
@@ -49,7 +53,7 @@ web/
         ├── share/                 # lazy chunk: PublicShareScreen.tsx, TransferClaimPanel.tsx, PickupEntry.tsx
         ├── auth/                  # lazy chunk: AuthScreen.tsx
         ├── landing/               # lazy chunk: LandingPage.tsx + GuestWorkbench.tsx
-        ├── workspace/             # lazy chunk: WorkspaceView.tsx, PasteList, PasteEditor, ShareBox, SendRecordsPanel, BillingPanel, SettingsPanel
+        ├── workspace/             # lazy chunk: WorkspaceView.tsx, PasteList, PasteEditor, ShareBox, SendRecordsPanel, BillingPanel, SettingsPanel, APITokensCard
         └── admin/                 # lazy chunk: AdminConsole.tsx, adminDataLoader.ts, adminLabels.ts, ManagedConfigEditor.tsx, AdminFields.tsx
 ```
 

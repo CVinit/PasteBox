@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Verify backend routes, CLI lifecycle, preflight, and migration contracts"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Verify visual contrast, scan gates, 4-locale coverage, and bundle/test gates"}
+{"file": ".trellis/tasks/12-06-p3-ux-and-ecosystem/prd.md", "reason": "Verify all Phase 4 acceptance criteria"}

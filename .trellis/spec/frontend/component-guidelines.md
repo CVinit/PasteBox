@@ -36,6 +36,8 @@ PasteBox uses functional React 19 components written in strict TypeScript (`web/
 ## Styling Patterns
 
 - Styles live in `web/src/styles.css` using CSS custom properties (`--surface-card`, `--field-bg`, `--field-border`, `--brand-teal`) and CSS `@media` / `@container` queries (`@container admin (max-width: 900px)`, `@container admin-unit (max-width: 210px)`).
+- Relume Warm Dark Mode (`light` / `dark` / `system`) is applied via `document.documentElement.dataset.theme` (`:root[data-theme="dark"]`). Keep dark-mode overrides scoped to `:root[data-theme="dark"]` variables and `[data-theme="dark"] ...` selectors so light-mode component rules and recessed form field boundaries (`--field-bg`, `--field-border`) stay intact.
+- Zero-dependency rich previews (`RichContentView`, `QrCodeSvg`) must render pure React/SVG nodes and never inject untrusted HTML via `dangerouslySetInnerHTML`.
 - Use semantic class names for layout spans (e.g., `.admin-section--wide`, `.admin-section--tiles`, `.content-grid--list-only`); never rely on `:nth-child(...)` for structural grid spans.
 
 ---
