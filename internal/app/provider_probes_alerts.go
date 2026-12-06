@@ -349,11 +349,14 @@ func (s *Service) AdminProviderTestWithContext(ctx context.Context, actorID stri
 			}
 		}
 	case "stripe":
-		if !s.cfg.StripeEnabled || strings.TrimSpace(s.cfg.Stripe.WebhookSecret) == "" || strings.TrimSpace(s.cfg.Stripe.CheckoutURLTemplate) == "" {
+		hasStripeCheckout := strings.TrimSpace(s.cfg.Stripe.CheckoutURLTemplate) != "" || strings.TrimSpace(s.cfg.Stripe.SecretKey) != ""
+		if !s.cfg.StripeEnabled || strings.TrimSpace(s.cfg.Stripe.WebhookSecret) == "" || !hasStripeCheckout {
 			status = "missing_stripe_config"
 		}
 	case "epusdt":
-		if !s.cfg.EpusdtEnabled || strings.TrimSpace(s.cfg.Epusdt.PID) == "" || strings.TrimSpace(s.cfg.Epusdt.SecretKey) == "" || strings.TrimSpace(s.cfg.Epusdt.CheckoutURLTemplate) == "" || strings.TrimSpace(s.cfg.Epusdt.Address) == "" {
+		hasEpusdtAPI := strings.TrimSpace(s.cfg.Epusdt.APIBaseURL) != ""
+		hasEpusdtTemplate := strings.TrimSpace(s.cfg.Epusdt.CheckoutURLTemplate) != "" && strings.TrimSpace(s.cfg.Epusdt.Address) != ""
+		if !s.cfg.EpusdtEnabled || strings.TrimSpace(s.cfg.Epusdt.PID) == "" || strings.TrimSpace(s.cfg.Epusdt.SecretKey) == "" || (!hasEpusdtAPI && !hasEpusdtTemplate) {
 			status = "missing_epusdt_config"
 		}
 	default:
@@ -818,6 +821,7 @@ func managedSecretValues(secrets config.ManagedSecrets) []string {
 		secrets.TurnstileSecretKey,
 		secrets.TelegramBotToken,
 		secrets.SMTPPassword,
+		secrets.StripeSecretKey,
 		secrets.StripeWebhookSecret,
 		secrets.EpusdtSecretKey,
 	}

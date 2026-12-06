@@ -4,6 +4,7 @@ const (
 	ManagedConfigVersion      = 1
 	DefaultTurnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 	DefaultTelegramAPIBaseURL = "https://api.telegram.org"
+	DefaultStripeAPIBaseURL   = "https://api.stripe.com"
 )
 
 type ManagedConfig struct {
@@ -66,11 +67,13 @@ type ManagedSMTPConfig struct {
 }
 
 type ManagedStripeConfig struct {
+	APIBaseURL          string `json:"apiBaseUrl,omitempty"`
 	CheckoutURLTemplate string `json:"checkoutUrlTemplate"`
 }
 
 type ManagedEpusdtConfig struct {
 	PID                 string `json:"pid"`
+	APIBaseURL          string `json:"apiBaseUrl,omitempty"`
 	CheckoutURLTemplate string `json:"checkoutUrlTemplate"`
 	Address             string `json:"address"`
 	Chain               string `json:"chain"`
@@ -86,6 +89,7 @@ type ManagedSecrets struct {
 	TurnstileSecretKey  string
 	TelegramBotToken    string
 	SMTPPassword        string
+	StripeSecretKey     string
 	StripeWebhookSecret string
 	EpusdtSecretKey     string
 }
@@ -121,18 +125,22 @@ func ManagedFromConfig(cfg Config) (ManagedConfig, ManagedSecrets) {
 		DevAuthTokens: cfg.DevAuthTokens,
 		StripeEnabled: cfg.StripeEnabled,
 		EpusdtEnabled: cfg.EpusdtEnabled,
-		Stripe:        ManagedStripeConfig{CheckoutURLTemplate: cfg.Stripe.CheckoutURLTemplate},
+		Stripe: ManagedStripeConfig{
+			APIBaseURL:          cfg.Stripe.APIBaseURL,
+			CheckoutURLTemplate: cfg.Stripe.CheckoutURLTemplate,
+		},
 		Epusdt: ManagedEpusdtConfig{
-			PID: cfg.Epusdt.PID, CheckoutURLTemplate: cfg.Epusdt.CheckoutURLTemplate,
-			Address: cfg.Epusdt.Address, Chain: cfg.Epusdt.Chain,
+			PID: cfg.Epusdt.PID, APIBaseURL: cfg.Epusdt.APIBaseURL,
+			CheckoutURLTemplate: cfg.Epusdt.CheckoutURLTemplate,
+			Address:             cfg.Epusdt.Address, Chain: cfg.Epusdt.Chain,
 		},
 	}
 	secrets := ManagedSecrets{
 		S3AccessKey: cfg.S3.AccessKey, S3SecretKey: cfg.S3.SecretKey,
 		GoogleClientSecret: cfg.GoogleOAuth.ClientSecret, GitHubClientSecret: cfg.GitHubOAuth.ClientSecret,
 		TurnstileSecretKey: cfg.Turnstile.SecretKey, TelegramBotToken: cfg.Telegram.BotToken,
-		SMTPPassword: cfg.SMTP.Password, StripeWebhookSecret: cfg.Stripe.WebhookSecret,
-		EpusdtSecretKey: cfg.Epusdt.SecretKey,
+		SMTPPassword: cfg.SMTP.Password, StripeSecretKey: cfg.Stripe.SecretKey,
+		StripeWebhookSecret: cfg.Stripe.WebhookSecret, EpusdtSecretKey: cfg.Epusdt.SecretKey,
 	}
 	return managed, secrets
 }
@@ -163,9 +171,19 @@ func ApplyManaged(root Config, managed ManagedConfig, secrets ManagedSecrets) Co
 	root.DevAuthTokens = managed.DevAuthTokens
 	root.StripeEnabled = managed.StripeEnabled
 	root.EpusdtEnabled = managed.EpusdtEnabled
-	root.Stripe = StripeConfig{WebhookSecret: secrets.StripeWebhookSecret, CheckoutURLTemplate: managed.Stripe.CheckoutURLTemplate}
+	stripeAPIBaseURL := managed.Stripe.APIBaseURL
+	if stripeAPIBaseURL == "" {
+		stripeAPIBaseURL = DefaultStripeAPIBaseURL
+	}
+	root.Stripe = StripeConfig{
+		SecretKey:           secrets.StripeSecretKey,
+		WebhookSecret:       secrets.StripeWebhookSecret,
+		APIBaseURL:          stripeAPIBaseURL,
+		CheckoutURLTemplate: managed.Stripe.CheckoutURLTemplate,
+	}
 	root.Epusdt = EpusdtConfig{
 		PID: managed.Epusdt.PID, SecretKey: secrets.EpusdtSecretKey,
+		APIBaseURL:          managed.Epusdt.APIBaseURL,
 		CheckoutURLTemplate: managed.Epusdt.CheckoutURLTemplate,
 		Address:             managed.Epusdt.Address, Chain: managed.Epusdt.Chain,
 	}

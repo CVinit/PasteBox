@@ -63,16 +63,22 @@ func (s *Service) Prices() struct {
 }
 
 func (s *Service) CreateOrderWithContext(ctx context.Context, userID string, provider string, planID string, period string) (Order, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.activeUserLocked(ctx, userID); err != nil {
+	user, err := s.activeUserLocked(ctx, userID)
+	if err != nil {
+		s.mu.Unlock()
 		return Order{}, err
 	}
 	provider = normalizeProvider(provider)
 	if provider != "stripe" && provider != "epusdt" {
+		s.mu.Unlock()
 		return Order{}, E(http.StatusBadRequest, "invalid_provider", "provider must be stripe or epusdt")
 	}
 	if planID != "plus" && planID != "pro" {
+		s.mu.Unlock()
 		return Order{}, E(http.StatusBadRequest, "invalid_plan", "paid order requires plus or pro")
 	}
 	if period == "" {
@@ -80,13 +86,67 @@ func (s *Service) CreateOrderWithContext(ctx context.Context, userID string, pro
 	}
 	price, ok := plans.FindPrice(s.catalog, planID, period)
 	if !ok {
+		s.mu.Unlock()
 		return Order{}, E(http.StatusBadRequest, "invalid_price", "price is not available")
 	}
 	now := s.now().UTC()
 	expiresAt := now.Add(30 * time.Minute)
 	orderID := s.newID("ord")
-	checkoutURL, address, chain, err := s.paymentDetailsForOrderLocked(provider, orderID, planID, period, price)
-	if err != nil {
+	cfgSnapshot := s.cfg
+	userEmail := user.Email
+
+	liveStripe := provider == "stripe" && useLiveStripeAPI(cfgSnapshot)
+	liveEpusdt := provider == "epusdt" && useLiveEpusdtAPI(cfgSnapshot)
+	if !liveStripe && !liveEpusdt {
+		checkoutURL, address, chain, detailErr := s.paymentDetailsForOrderLocked(provider, orderID, planID, period, price)
+		if detailErr != nil {
+			s.mu.Unlock()
+			return Order{}, detailErr
+		}
+		order := &Order{
+			ID:          orderID,
+			UserID:      userID,
+			Provider:    provider,
+			PlanID:      planID,
+			Period:      period,
+			AmountCents: price.AmountCents,
+			Currency:    price.Currency,
+			Status:      "pending",
+			CheckoutURL: checkoutURL,
+			Address:     address,
+			Chain:       chain,
+			CreatedAt:   now,
+			ExpiresAt:   &expiresAt,
+		}
+		if err := s.createOrderLocked(ctx, order); err != nil {
+			s.mu.Unlock()
+			return Order{}, err
+		}
+		if _, err := s.recordWebhookEventLocked(ctx, provider, "checkout.created", order.ID, "checkout.created:"+order.ID, map[string]any{"planId": planID, "period": period}); err != nil {
+			s.mu.Unlock()
+			return Order{}, err
+		}
+		s.mu.Unlock()
+		return *order, nil
+	}
+	s.mu.Unlock()
+
+	var (
+		liveResult livePaymentCheckout
+		liveErr    error
+	)
+	if liveStripe {
+		liveResult, liveErr = createStripeCheckoutSession(ctx, cfgSnapshot, orderID, userEmail, planID, period, price)
+	} else {
+		liveResult, liveErr = createEpusdtTransaction(ctx, cfgSnapshot, orderID, planID, period, price)
+	}
+	if liveErr != nil {
+		return Order{}, liveErr
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.activeUserLocked(ctx, userID); err != nil {
 		return Order{}, err
 	}
 	order := &Order{
@@ -98,16 +158,20 @@ func (s *Service) CreateOrderWithContext(ctx context.Context, userID string, pro
 		AmountCents: price.AmountCents,
 		Currency:    price.Currency,
 		Status:      "pending",
-		CheckoutURL: checkoutURL,
-		Address:     address,
-		Chain:       chain,
+		CheckoutURL: liveResult.CheckoutURL,
+		Address:     liveResult.Address,
+		Chain:       liveResult.Chain,
 		CreatedAt:   now,
 		ExpiresAt:   &expiresAt,
 	}
 	if err := s.createOrderLocked(ctx, order); err != nil {
 		return Order{}, err
 	}
-	if _, err := s.recordWebhookEventLocked(ctx, provider, "checkout.created", order.ID, "checkout.created:"+order.ID, map[string]any{"planId": planID, "period": period}); err != nil {
+	eventMeta := liveResult.ProviderData
+	if eventMeta == nil {
+		eventMeta = map[string]any{"planId": planID, "period": period}
+	}
+	if _, err := s.recordWebhookEventLocked(ctx, provider, "checkout.created", order.ID, "checkout.created:"+order.ID, eventMeta); err != nil {
 		return Order{}, err
 	}
 	return *order, nil

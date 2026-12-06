@@ -18,10 +18,11 @@ type AuthStores struct {
 	Tokens          AuthTokenStore
 	LoginFailures   LoginFailureStore
 	OAuthIdentities OAuthIdentityStore
+	APITokens       APITokenStore
 }
 
 func (s AuthStores) configured() bool {
-	return s.Users != nil || s.Sessions != nil || s.Tokens != nil || s.LoginFailures != nil || s.OAuthIdentities != nil
+	return s.Users != nil || s.Sessions != nil || s.Tokens != nil || s.LoginFailures != nil || s.OAuthIdentities != nil || s.APITokens != nil
 }
 
 type UserStore interface {
@@ -76,4 +77,13 @@ type OAuthIdentityStore interface {
 
 type BatchOAuthIdentityStore interface {
 	OAuthIdentitiesByUsers(ctx context.Context, userIDs []string) (map[string][]OAuthIdentity, error)
+}
+
+type APITokenStore interface {
+	CreateAPIToken(ctx context.Context, token APIToken) error
+	APITokenByHash(ctx context.Context, hash string) (APIToken, error)
+	ListAPITokensByUser(ctx context.Context, userID string) ([]APIToken, error)
+	TouchAPITokenLastUsed(ctx context.Context, id string, usedAt time.Time) error
+	RevokeAPIToken(ctx context.Context, userID string, id string, revokedAt time.Time) error
+	RevokeUserAPITokens(ctx context.Context, userID string, revokedAt time.Time) error
 }

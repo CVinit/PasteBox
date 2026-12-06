@@ -102,13 +102,16 @@ type SMTPConfig struct {
 }
 
 type StripeConfig struct {
+	SecretKey           string
 	WebhookSecret       string
+	APIBaseURL          string
 	CheckoutURLTemplate string
 }
 
 type EpusdtConfig struct {
 	PID                 string
 	SecretKey           string
+	APIBaseURL          string
 	CheckoutURLTemplate string
 	Address             string
 	Chain               string
@@ -209,12 +212,15 @@ func FromEnv() Config {
 		StripeEnabled: envBool("PASTEBOX_STRIPE_ENABLED", false),
 		EpusdtEnabled: envBool("PASTEBOX_EPUSDT_ENABLED", false),
 		Stripe: StripeConfig{
+			SecretKey:           envString("PASTEBOX_STRIPE_SECRET_KEY", ""),
 			WebhookSecret:       envString("PASTEBOX_STRIPE_WEBHOOK_SECRET", ""),
+			APIBaseURL:          envString("PASTEBOX_STRIPE_API_BASE_URL", DefaultStripeAPIBaseURL),
 			CheckoutURLTemplate: envString("PASTEBOX_STRIPE_CHECKOUT_URL_TEMPLATE", ""),
 		},
 		Epusdt: EpusdtConfig{
 			PID:                 envString("PASTEBOX_EPUSDT_PID", ""),
 			SecretKey:           envString("PASTEBOX_EPUSDT_SECRET_KEY", ""),
+			APIBaseURL:          envString("PASTEBOX_EPUSDT_API_BASE_URL", ""),
 			CheckoutURLTemplate: envString("PASTEBOX_EPUSDT_CHECKOUT_URL_TEMPLATE", ""),
 			Address:             envString("PASTEBOX_EPUSDT_ADDRESS", ""),
 			Chain:               envString("PASTEBOX_EPUSDT_CHAIN", "USDT-TRC20"),

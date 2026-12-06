@@ -78,7 +78,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 			header.Add("Vary", "Origin")
 			header.Set("Access-Control-Allow-Origin", origin)
 			header.Set("Access-Control-Allow-Credentials", "true")
-			header.Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, "+guestTokenHeaderName+", "+turnstileTokenHeaderName)
+			header.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token, "+guestTokenHeaderName+", "+turnstileTokenHeaderName)
 			header.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			header.Set("Access-Control-Max-Age", "600")
 			if r.Method == http.MethodOptions {
@@ -174,7 +174,7 @@ func (s *Server) rateLimitRule(r *http.Request) (rateLimitRule, bool) {
 		return rateLimitRule{Category: "share_access", Limit: cfg.ShareAccessLimit, Window: window}, cfg.ShareAccessLimit > 0
 	case r.Method == http.MethodPost && path == "/api/v1/pickups":
 		return rateLimitRule{Category: "pickup", Limit: cfg.ShareAccessLimit, Window: window}, cfg.ShareAccessLimit > 0
-	case r.Method == http.MethodGet && strings.HasSuffix(path, "/download"):
+	case r.Method == http.MethodGet && (strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/archive.zip")):
 		return rateLimitRule{Category: "download", Limit: cfg.DownloadLimit, Window: window}, cfg.DownloadLimit > 0
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/api/v1/pastes/") && strings.HasSuffix(path, "/attachments"):
 		return rateLimitRule{Category: "upload", Limit: cfg.UploadLimit, Window: window}, cfg.UploadLimit > 0
@@ -202,7 +202,60 @@ type requestSessionState struct {
 	resolved bool
 	token    string
 	user     app.UserView
+	apiScope string
+	isBearer bool
 	err      error
+}
+
+func bearerTokenFromRequest(r *http.Request) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	raw := strings.TrimSpace(r.Header.Get("Authorization"))
+	if raw == "" {
+		return "", false
+	}
+	if len(raw) < 7 || !strings.EqualFold(raw[:7], "Bearer ") {
+		return "", true
+	}
+	return strings.TrimSpace(raw[7:]), true
+}
+
+func apiTokenAllowsRequest(scope string, method string, path string) bool {
+	if strings.HasPrefix(path, "/api/v1/admin/") ||
+		strings.HasPrefix(path, "/api/v1/auth/") ||
+		strings.HasPrefix(path, "/api/v1/me/tokens") ||
+		strings.HasPrefix(path, "/api/v1/me/delete") ||
+		strings.HasPrefix(path, "/api/v1/me/oauth") ||
+		path == "/api/v1/me/export" ||
+		(method == http.MethodPatch && path == "/api/v1/me") ||
+		strings.HasPrefix(path, "/api/v1/billing/") ||
+		path == "/api/v1/redemptions/redeem" {
+		return false
+	}
+
+	switch scope {
+	case "full":
+		return strings.HasPrefix(path, "/api/v1/")
+	case "read":
+		return (method == http.MethodGet || method == http.MethodHead) && strings.HasPrefix(path, "/api/v1/")
+	case "send":
+		if method == http.MethodGet || method == http.MethodHead {
+			return path == "/api/v1/me" ||
+				path == "/api/v1/quota" ||
+				(strings.HasPrefix(path, "/api/v1/transfers/") && len(path) > len("/api/v1/transfers/"))
+		}
+		if method == http.MethodPost {
+			return path == "/api/v1/transfers" ||
+				strings.HasPrefix(path, "/api/v1/transfers/") ||
+				path == "/api/v1/pastes" ||
+				(strings.HasPrefix(path, "/api/v1/pastes/") && (strings.HasSuffix(path, "/attachments") || strings.HasSuffix(path, "/shares"))) ||
+				path == "/api/v1/pickups"
+		}
+		return false
+	default:
+		return false
+	}
 }
 
 func (s *Server) withRequestSessionCache(next http.Handler) http.Handler {
@@ -213,13 +266,54 @@ func (s *Server) withRequestSessionCache(next http.Handler) http.Handler {
 }
 
 func (s *Server) sessionUser(r *http.Request) (app.UserView, bool, error) {
+	if rawBearer, hasAuth := bearerTokenFromRequest(r); hasAuth {
+		if rawBearer == "" {
+			return app.UserView{}, true, app.E(http.StatusUnauthorized, "invalid_api_token", "Authorization header must use Bearer <token>")
+		}
+		cacheKey := "bearer:" + rawBearer
+		var (
+			user     app.UserView
+			apiScope string
+			authErr  error
+		)
+		if state, ok := r.Context().Value(requestSessionContextKey{}).(*requestSessionState); ok && state != nil {
+			state.mu.Lock()
+			if state.resolved && state.isBearer && state.token == cacheKey {
+				user, apiScope, authErr = state.user, state.apiScope, state.err
+				state.mu.Unlock()
+			} else {
+				state.mu.Unlock()
+				u, tokenView, lookupErr := s.app.UserForAPITokenWithContext(r.Context(), rawBearer)
+				state.mu.Lock()
+				state.resolved = true
+				state.isBearer = true
+				state.token = cacheKey
+				state.user = u
+				state.apiScope = tokenView.Scope
+				state.err = lookupErr
+				state.mu.Unlock()
+				user, apiScope, authErr = u, tokenView.Scope, lookupErr
+			}
+		} else {
+			u, tokenView, lookupErr := s.app.UserForAPITokenWithContext(r.Context(), rawBearer)
+			user, apiScope, authErr = u, tokenView.Scope, lookupErr
+		}
+		if authErr != nil {
+			return app.UserView{}, true, authErr
+		}
+		if !apiTokenAllowsRequest(apiScope, r.Method, r.URL.Path) {
+			return app.UserView{}, true, app.E(http.StatusForbidden, "api_token_scope_denied", "API token scope does not permit this operation")
+		}
+		return user, true, nil
+	}
+
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		return app.UserView{}, false, nil
 	}
 	if state, ok := r.Context().Value(requestSessionContextKey{}).(*requestSessionState); ok && state != nil {
 		state.mu.Lock()
-		if state.resolved && state.token == cookie.Value {
+		if state.resolved && !state.isBearer && state.token == cookie.Value {
 			user, cachedErr := state.user, state.err
 			state.mu.Unlock()
 			return user, true, cachedErr
@@ -229,6 +323,7 @@ func (s *Server) sessionUser(r *http.Request) (app.UserView, bool, error) {
 		user, lookupErr := s.app.UserForSessionWithContext(r.Context(), cookie.Value)
 		state.mu.Lock()
 		state.resolved = true
+		state.isBearer = false
 		state.token = cookie.Value
 		state.user = user
 		state.err = lookupErr
@@ -403,6 +498,9 @@ func (s *Server) csrfProtection(next http.Handler) http.Handler {
 func requiresCSRF(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	if _, hasAuth := bearerTokenFromRequest(r); hasAuth {
 		return false
 	}
 	return !strings.HasPrefix(r.URL.Path, "/api/v1/billing/webhooks/")

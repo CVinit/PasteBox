@@ -45,6 +45,8 @@ type Service struct {
 	passwordResets          map[string]*AuthToken
 	loginFailures           map[string]*LoginFailure
 	oauthIdentities         map[string]*OAuthIdentity
+	apiTokensByID           map[string]*APIToken
+	apiTokenIDByHash        map[string]string
 	pastesByID              map[string]*Paste
 	attachmentsByID         map[string]*Attachment
 	objects                 map[string][]byte
@@ -141,6 +143,8 @@ func NewWithStorage(ctx context.Context, cfg config.Config, stores Stores) (*Ser
 		passwordResets:        map[string]*AuthToken{},
 		loginFailures:         map[string]*LoginFailure{},
 		oauthIdentities:       map[string]*OAuthIdentity{},
+		apiTokensByID:         map[string]*APIToken{},
+		apiTokenIDByHash:      map[string]string{},
 		pastesByID:            map[string]*Paste{},
 		attachmentsByID:       map[string]*Attachment{},
 		objects:               map[string][]byte{},

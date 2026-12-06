@@ -263,3 +263,42 @@ func (s *Server) redeemCode(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
+
+func (s *Server) listAPITokens(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	tokens, err := s.app.ListAPITokensWithContext(r.Context(), user.ID)
+	if s.handleErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": tokens})
+}
+
+func (s *Server) createAPIToken(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var req app.APITokenInput
+	if !s.decode(w, r, &req) {
+		return
+	}
+	created, err := s.app.CreateAPITokenWithContext(r.Context(), user.ID, req)
+	if s.handleErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if s.handleErr(w, s.app.RevokeAPITokenWithContext(r.Context(), user.ID, chi.URLParam(r, "tokenID"))) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
+}

@@ -361,21 +361,35 @@ func providerStatusFromConfig(cfg config.Config, tests map[string]string) Provid
 	if cfg.StripeEnabled {
 		stripeEnabled = "true"
 	}
+	stripeCheckoutConfigured := cfg.Stripe.CheckoutURLTemplate
+	if strings.TrimSpace(stripeCheckoutConfigured) == "" && strings.TrimSpace(cfg.Stripe.SecretKey) != "" {
+		stripeCheckoutConfigured = "live_api"
+	}
 	fillProviderConfigured(&status.Stripe, map[string]string{
 		"stripe.enabled":               stripeEnabled,
 		"stripe.webhook_secret":        cfg.Stripe.WebhookSecret,
-		"stripe.checkout_url_template": cfg.Stripe.CheckoutURLTemplate,
+		"stripe.checkout_url_template": stripeCheckoutConfigured,
 	})
 	epusdtEnabled := ""
 	if cfg.EpusdtEnabled {
 		epusdtEnabled = "true"
 	}
+	epusdtCheckoutConfigured := cfg.Epusdt.CheckoutURLTemplate
+	epusdtAddressConfigured := cfg.Epusdt.Address
+	if strings.TrimSpace(cfg.Epusdt.APIBaseURL) != "" {
+		if strings.TrimSpace(epusdtCheckoutConfigured) == "" {
+			epusdtCheckoutConfigured = cfg.Epusdt.APIBaseURL
+		}
+		if strings.TrimSpace(epusdtAddressConfigured) == "" {
+			epusdtAddressConfigured = cfg.Epusdt.APIBaseURL
+		}
+	}
 	fillProviderConfigured(&status.Epusdt, map[string]string{
 		"epusdt.enabled":               epusdtEnabled,
 		"epusdt.pid":                   cfg.Epusdt.PID,
 		"epusdt.secret_key":            cfg.Epusdt.SecretKey,
-		"epusdt.checkout_url_template": cfg.Epusdt.CheckoutURLTemplate,
-		"epusdt.address":               cfg.Epusdt.Address,
+		"epusdt.checkout_url_template": epusdtCheckoutConfigured,
+		"epusdt.address":               epusdtAddressConfigured,
 	})
 	applyProviderTestStatus(&status.Mailer, tests["mailer"])
 	applyProviderTestStatus(&status.Scanner, tests["scanner"])

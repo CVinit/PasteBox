@@ -363,6 +363,48 @@ func (s *Server) downloadSharedAttachment(w http.ResponseWriter, r *http.Request
 	s.writeDownloadStream(w, download)
 }
 
+func (s *Server) downloadPasteArchive(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	archive, err := s.app.OpenPasteArchiveWithContext(r.Context(), user.ID, chi.URLParam(r, "pasteID"))
+	if s.handleErr(w, err) {
+		return
+	}
+	s.writeArchiveStream(w, archive)
+}
+
+func (s *Server) downloadSharedArchive(w http.ResponseWriter, r *http.Request) {
+	viewerID := s.optionalUserID(r)
+	token := chi.URLParam(r, "token")
+	archive, err := s.app.OpenSharedPasteArchiveWithClaimOrAccessGrantContext(
+		r.Context(),
+		token,
+		s.transferClaimToken(r),
+		s.validShareAccessCookie(r, token, viewerID),
+		viewerID,
+	)
+	if s.handleErr(w, err) {
+		return
+	}
+	s.writeArchiveStream(w, archive)
+}
+
+func (s *Server) writeArchiveStream(w http.ResponseWriter, archive app.ArchiveDownload) {
+	if archive.Body != nil {
+		defer archive.Body.Close()
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", formatAttachmentDisposition(archive.FileName))
+	w.WriteHeader(http.StatusOK)
+	if archive.Body != nil {
+		_, _ = io.Copy(w, archive.Body)
+	}
+}
+
 type pasteRequest struct {
 	Title            string   `json:"title"`
 	Text             string   `json:"text"`

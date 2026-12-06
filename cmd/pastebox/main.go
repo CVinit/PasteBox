@@ -50,6 +50,8 @@ func run(args []string, stdout io.Writer, stderr io.Writer) int {
 			return runPreflight(args[1:], stdout, stderr)
 		case "worker":
 			return runWorker(args[1:], stdout, stderr)
+		case "send":
+			return runSend(args[1:], stdout, stderr)
 		case "help", "-h", "--help":
 			printUsage(stdout)
 			return 0
@@ -368,6 +370,7 @@ func newProductionService(ctx context.Context, cfg config.Config) (*app.Service,
 			Tokens:          postgres.NewAuthTokenStore(pool),
 			LoginFailures:   postgres.NewLoginFailureStore(pool),
 			OAuthIdentities: postgres.NewOAuthIdentityStore(pool),
+			APITokens:       postgres.NewAPITokenStore(pool),
 		},
 		Content: app.ContentStores{
 			Pastes:         postgres.NewPasteStore(pool),
@@ -1081,7 +1084,15 @@ func validateBillingConfig(cfg config.Config) error {
 	if !strings.HasPrefix(strings.TrimSpace(cfg.Stripe.WebhookSecret), "whsec_") {
 		return fmt.Errorf("PASTEBOX_STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret")
 	}
-	if err := validatePaymentURLTemplate(cfg.Stripe.CheckoutURLTemplate, "PASTEBOX_STRIPE_CHECKOUT_URL_TEMPLATE"); err != nil {
+	if strings.TrimSpace(cfg.Stripe.SecretKey) != "" && strings.TrimSpace(cfg.Stripe.CheckoutURLTemplate) == "" {
+		secret := strings.TrimSpace(cfg.Stripe.SecretKey)
+		if !strings.HasPrefix(secret, "sk_") && !strings.HasPrefix(secret, "rk_") {
+			return fmt.Errorf("PASTEBOX_STRIPE_SECRET_KEY must be a Stripe secret or restricted key")
+		}
+		if err := validatePaymentURLTemplate(cfg.Stripe.APIBaseURL, "PASTEBOX_STRIPE_API_BASE_URL"); err != nil {
+			return err
+		}
+	} else if err := validatePaymentURLTemplate(cfg.Stripe.CheckoutURLTemplate, "PASTEBOX_STRIPE_CHECKOUT_URL_TEMPLATE"); err != nil {
 		return err
 	}
 	if !cfg.EpusdtEnabled {
@@ -1093,11 +1104,17 @@ func validateBillingConfig(cfg config.Config) error {
 	if strings.TrimSpace(cfg.Epusdt.SecretKey) == "" {
 		return fmt.Errorf("PASTEBOX_EPUSDT_SECRET_KEY is required")
 	}
-	if err := validatePaymentURLTemplate(cfg.Epusdt.CheckoutURLTemplate, "PASTEBOX_EPUSDT_CHECKOUT_URL_TEMPLATE"); err != nil {
-		return err
-	}
-	if strings.TrimSpace(cfg.Epusdt.Address) == "" {
-		return fmt.Errorf("PASTEBOX_EPUSDT_ADDRESS is required")
+	if strings.TrimSpace(cfg.Epusdt.APIBaseURL) != "" && strings.TrimSpace(cfg.Epusdt.CheckoutURLTemplate) == "" {
+		if err := validatePaymentURLTemplate(cfg.Epusdt.APIBaseURL, "PASTEBOX_EPUSDT_API_BASE_URL"); err != nil {
+			return err
+		}
+	} else {
+		if err := validatePaymentURLTemplate(cfg.Epusdt.CheckoutURLTemplate, "PASTEBOX_EPUSDT_CHECKOUT_URL_TEMPLATE"); err != nil {
+			return err
+		}
+		if strings.TrimSpace(cfg.Epusdt.Address) == "" {
+			return fmt.Errorf("PASTEBOX_EPUSDT_ADDRESS is required")
+		}
 	}
 	if strings.TrimSpace(cfg.Epusdt.Chain) == "" {
 		return fmt.Errorf("PASTEBOX_EPUSDT_CHAIN is required")
@@ -1376,6 +1393,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  pastebox migrate status|up")
 	fmt.Fprintln(w, "  pastebox preflight production")
 	fmt.Fprintln(w, "  pastebox worker")
+	fmt.Fprintln(w, "  pastebox send [--url <url>] [--token <pbx_...>] [files...]")
 }
 
 func printAdminUsage(w io.Writer) {

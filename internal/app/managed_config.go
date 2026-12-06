@@ -34,6 +34,7 @@ type ManagedSecretStatus struct {
 	TurnstileSecretKey  bool `json:"turnstileSecretKey"`
 	TelegramBotToken    bool `json:"telegramBotToken"`
 	SMTPPassword        bool `json:"smtpPassword"`
+	StripeSecretKey     bool `json:"stripeSecretKey"`
 	StripeWebhookSecret bool `json:"stripeWebhookSecret"`
 	EpusdtSecretKey     bool `json:"epusdtSecretKey"`
 }
@@ -46,6 +47,7 @@ type ManagedSecretPatch struct {
 	TurnstileSecretKey  *string `json:"turnstileSecretKey,omitempty"`
 	TelegramBotToken    *string `json:"telegramBotToken,omitempty"`
 	SMTPPassword        *string `json:"smtpPassword,omitempty"`
+	StripeSecretKey     *string `json:"stripeSecretKey,omitempty"`
 	StripeWebhookSecret *string `json:"stripeWebhookSecret,omitempty"`
 	EpusdtSecretKey     *string `json:"epusdtSecretKey,omitempty"`
 }
@@ -147,8 +149,8 @@ func managedSecretStatus(secrets config.ManagedSecrets) ManagedSecretStatus {
 		S3AccessKey: strings.TrimSpace(secrets.S3AccessKey) != "", S3SecretKey: strings.TrimSpace(secrets.S3SecretKey) != "",
 		GoogleClientSecret: strings.TrimSpace(secrets.GoogleClientSecret) != "", GitHubClientSecret: strings.TrimSpace(secrets.GitHubClientSecret) != "",
 		TurnstileSecretKey: strings.TrimSpace(secrets.TurnstileSecretKey) != "", TelegramBotToken: strings.TrimSpace(secrets.TelegramBotToken) != "",
-		SMTPPassword: strings.TrimSpace(secrets.SMTPPassword) != "", StripeWebhookSecret: strings.TrimSpace(secrets.StripeWebhookSecret) != "",
-		EpusdtSecretKey: strings.TrimSpace(secrets.EpusdtSecretKey) != "",
+		SMTPPassword: strings.TrimSpace(secrets.SMTPPassword) != "", StripeSecretKey: strings.TrimSpace(secrets.StripeSecretKey) != "",
+		StripeWebhookSecret: strings.TrimSpace(secrets.StripeWebhookSecret) != "", EpusdtSecretKey: strings.TrimSpace(secrets.EpusdtSecretKey) != "",
 	}
 }
 
@@ -165,6 +167,7 @@ func applyManagedSecretPatch(current config.ManagedSecrets, patch ManagedSecretP
 	apply(&current.TurnstileSecretKey, patch.TurnstileSecretKey)
 	apply(&current.TelegramBotToken, patch.TelegramBotToken)
 	apply(&current.SMTPPassword, patch.SMTPPassword)
+	apply(&current.StripeSecretKey, patch.StripeSecretKey)
 	apply(&current.StripeWebhookSecret, patch.StripeWebhookSecret)
 	apply(&current.EpusdtSecretKey, patch.EpusdtSecretKey)
 	return current
@@ -188,6 +191,14 @@ func validateManagedSecretRebinding(current, next config.ManagedConfig, secrets 
 	if normalizedEndpoint(current.Telegram.APIBaseURL) != normalizedEndpoint(next.Telegram.APIBaseURL) &&
 		strings.TrimSpace(secrets.TelegramBotToken) != "" && patch.TelegramBotToken == nil {
 		return E(http.StatusBadRequest, "secret_reentry_required", "Telegram bot token must be submitted again when the API URL changes")
+	}
+	if normalizedEndpoint(current.Stripe.APIBaseURL) != normalizedEndpoint(next.Stripe.APIBaseURL) &&
+		strings.TrimSpace(secrets.StripeSecretKey) != "" && patch.StripeSecretKey == nil {
+		return E(http.StatusBadRequest, "secret_reentry_required", "Stripe secret key must be submitted again when the Stripe API URL changes")
+	}
+	if normalizedEndpoint(current.Epusdt.APIBaseURL) != normalizedEndpoint(next.Epusdt.APIBaseURL) &&
+		strings.TrimSpace(secrets.EpusdtSecretKey) != "" && patch.EpusdtSecretKey == nil {
+		return E(http.StatusBadRequest, "secret_reentry_required", "Epusdt secret key must be submitted again when the Epusdt API URL changes")
 	}
 	return nil
 }
@@ -299,6 +310,8 @@ func normalizeManagedConfigForFields(managed config.ManagedConfig, appEnv string
 	requireGitHubHTTPS := isProd && (!scoped || containsAnyString(fields, "githubOAuth"))
 	requireTurnstileHTTPS := isProd && (!scoped || containsAnyString(fields, "turnstile"))
 	requireTelegramHTTPS := isProd && (!scoped || containsAnyString(fields, "telegram"))
+	requireStripeHTTPS := isProd && (!scoped || containsAnyString(fields, "stripe"))
+	requireEpusdtHTTPS := isProd && (!scoped || containsAnyString(fields, "epusdt"))
 
 	managed.Version = config.ManagedConfigVersion
 	managed.Site.AppName = strings.TrimSpace(managed.Site.AppName)
@@ -360,6 +373,8 @@ func normalizeManagedConfigForFields(managed config.ManagedConfig, appEnv string
 	managed.GitHubOAuth.RedirectURL = strings.TrimSpace(managed.GitHubOAuth.RedirectURL)
 	managed.Turnstile.VerifyURL = strings.TrimRight(strings.TrimSpace(managed.Turnstile.VerifyURL), "/")
 	managed.Telegram.APIBaseURL = strings.TrimRight(strings.TrimSpace(managed.Telegram.APIBaseURL), "/")
+	managed.Stripe.APIBaseURL = strings.TrimRight(strings.TrimSpace(managed.Stripe.APIBaseURL), "/")
+	managed.Epusdt.APIBaseURL = strings.TrimRight(strings.TrimSpace(managed.Epusdt.APIBaseURL), "/")
 	if isProd {
 		if managed.Turnstile.VerifyURL == "" {
 			managed.Turnstile.VerifyURL = config.DefaultTurnstileVerifyURL
@@ -382,6 +397,8 @@ func normalizeManagedConfigForFields(managed config.ManagedConfig, appEnv string
 		{raw: managed.GitHubOAuth.RedirectURL, requireHTTPS: requireGitHubHTTPS},
 		{raw: managed.Turnstile.VerifyURL, requireHTTPS: requireTurnstileHTTPS},
 		{raw: managed.Telegram.APIBaseURL, requireHTTPS: requireTelegramHTTPS},
+		{raw: managed.Stripe.APIBaseURL, requireHTTPS: requireStripeHTTPS},
+		{raw: managed.Epusdt.APIBaseURL, requireHTTPS: requireEpusdtHTTPS},
 	} {
 		if strings.TrimSpace(candidate.raw) != "" {
 			if err := validateManagedHTTPURL(candidate.raw, candidate.requireHTTPS); err != nil {

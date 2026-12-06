@@ -169,6 +169,9 @@ func (s *Service) executeAccountDeletionForUserLocked(ctx context.Context, user 
 	if err := s.revokeUserSessionsLocked(ctx, user.ID); err != nil {
 		return err
 	}
+	if err := s.revokeUserAPITokensLocked(ctx, user.ID, now); err != nil {
+		return err
+	}
 	return s.auditLocked(ctx, user.ID, "account.deleted", user.ID, map[string]any{
 		"pasteCount": pasteCount,
 		"shareCount": shareCount,

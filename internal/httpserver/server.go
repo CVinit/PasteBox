@@ -251,6 +251,9 @@ func (s *Server) routes() http.Handler {
 
 		r.Get("/me", s.me)
 		r.Patch("/me", s.updateMe)
+		r.Get("/me/tokens", s.listAPITokens)
+		r.Post("/me/tokens", s.createAPIToken)
+		r.Delete("/me/tokens/{tokenID}", s.revokeAPIToken)
 		r.Delete("/me/oauth/{provider}", s.unlinkOAuthIdentity)
 		r.Post("/me/delete-request", s.requestAccountDeletion)
 		r.Post("/me/delete-cancel", s.cancelAccountDeletion)
@@ -268,6 +271,7 @@ func (s *Server) routes() http.Handler {
 			r.Delete("/{pasteID}", s.deletePaste)
 			r.Post("/{pasteID}/extend", s.extendPaste)
 			r.Post("/{pasteID}/attachments", s.uploadAttachment)
+			r.Get("/{pasteID}/attachments/archive.zip", s.downloadPasteArchive)
 			r.Post("/{pasteID}/shares", s.createShare)
 		})
 
@@ -290,6 +294,7 @@ func (s *Server) routes() http.Handler {
 			r.Post("/{token}/claims", s.claimTransferShare)
 			r.Post("/{token}/claims/{claimID}/complete", s.completeTransferClaim)
 			r.Get("/{token}/attachments/{attachmentID}/download", s.downloadSharedAttachment)
+			r.Get("/{token}/attachments/archive.zip", s.downloadSharedArchive)
 		})
 
 		r.Route("/transfers", func(r chi.Router) {
