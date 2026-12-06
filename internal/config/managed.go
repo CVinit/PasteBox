@@ -34,10 +34,11 @@ type ManagedSiteConfig struct {
 }
 
 type ManagedS3Config struct {
-	Endpoint     string `json:"endpoint"`
-	Bucket       string `json:"bucket"`
-	Region       string `json:"region"`
-	UsePathStyle bool   `json:"usePathStyle"`
+	Endpoint         string `json:"endpoint"`
+	Bucket           string `json:"bucket"`
+	Region           string `json:"region"`
+	UsePathStyle     bool   `json:"usePathStyle"`
+	PresignDownloads bool   `json:"presignDownloads"`
 }
 
 type ManagedOAuthConfig struct {
@@ -101,10 +102,11 @@ func ManagedFromConfig(cfg Config) (ManagedConfig, ManagedSecrets) {
 		},
 		WorkerHeartbeatMaxAgeSeconds: cfg.WorkerHeartbeatMaxAgeSeconds,
 		S3: ManagedS3Config{
-			Endpoint:     cfg.S3.Endpoint,
-			Bucket:       cfg.S3.Bucket,
-			Region:       cfg.S3.Region,
-			UsePathStyle: cfg.S3.UsePathStyle,
+			Endpoint:         cfg.S3.Endpoint,
+			Bucket:           cfg.S3.Bucket,
+			Region:           cfg.S3.Region,
+			UsePathStyle:     cfg.S3.UsePathStyle,
+			PresignDownloads: cfg.S3.PresignDownloads,
 		},
 		Scanner:        cfg.Scanner,
 		GoogleOAuth:    ManagedOAuthConfig{ClientID: cfg.GoogleOAuth.ClientID, RedirectURL: cfg.GoogleOAuth.RedirectURL},
@@ -145,6 +147,7 @@ func ApplyManaged(root Config, managed ManagedConfig, secrets ManagedSecrets) Co
 	root.S3 = S3Config{
 		Endpoint: managed.S3.Endpoint, Bucket: managed.S3.Bucket, Region: managed.S3.Region,
 		AccessKey: secrets.S3AccessKey, SecretKey: secrets.S3SecretKey, UsePathStyle: managed.S3.UsePathStyle,
+		PresignDownloads: managed.S3.PresignDownloads,
 	}
 	root.Scanner = managed.Scanner
 	root.GoogleOAuth = OAuthConfig{ClientID: managed.GoogleOAuth.ClientID, ClientSecret: secrets.GoogleClientSecret, RedirectURL: managed.GoogleOAuth.RedirectURL}

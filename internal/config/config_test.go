@@ -171,3 +171,29 @@ func TestFromEnvDefaultsCORSOriginsToPublicOrigin(t *testing.T) {
 		t.Fatalf("expected CORS default to use public origin only, got %#v", cfg.CORSAllowedOrigins)
 	}
 }
+
+func TestFromEnvParsesPoolRedisAndS3PresignSettings(t *testing.T) {
+	t.Setenv("PASTEBOX_DB_MAX_CONNS", "64")
+	t.Setenv("PASTEBOX_REDIS_PASSWORD", "redis-secret")
+	t.Setenv("PASTEBOX_S3_PRESIGN_DOWNLOADS", "true")
+
+	cfg := FromEnv()
+	if cfg.DatabaseMaxConns != 64 {
+		t.Fatalf("expected DatabaseMaxConns=64, got %d", cfg.DatabaseMaxConns)
+	}
+	if cfg.RedisPassword != "redis-secret" {
+		t.Fatalf("expected RedisPassword from env, got %q", cfg.RedisPassword)
+	}
+	if !cfg.S3.PresignDownloads {
+		t.Fatal("expected S3.PresignDownloads to parse as true")
+	}
+
+	managed, secrets := ManagedFromConfig(cfg)
+	if !managed.S3.PresignDownloads {
+		t.Fatal("expected ManagedS3Config.PresignDownloads to preserve true")
+	}
+	applied := ApplyManaged(Config{}, managed, secrets)
+	if !applied.S3.PresignDownloads {
+		t.Fatal("expected ApplyManaged to preserve S3.PresignDownloads")
+	}
+}

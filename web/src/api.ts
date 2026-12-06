@@ -449,6 +449,7 @@ export type ManagedConfig = {
     bucket: string;
     region: string;
     usePathStyle: boolean;
+    presignDownloads?: boolean;
   };
   scanner: {
     provider: string;

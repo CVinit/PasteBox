@@ -142,7 +142,7 @@ func (s *PasteStore) UserContentMetrics(ctx context.Context, userID string) (app
 	err := s.pool.QueryRow(ctx, `
 SELECT
 	COUNT(*)::int,
-	COALESCE(SUM(length(p.text_body)), 0) + COALESCE((
+	COALESCE(SUM(octet_length(p.text_body)), 0) + COALESCE((
 		SELECT SUM(a.size_bytes)
 		FROM attachments a
 		JOIN pastes ap ON ap.id = a.paste_id
@@ -160,6 +160,49 @@ WHERE p.user_id = $1
 		return app.UserContentMetrics{}, fmt.Errorf("query user content metrics: %w", err)
 	}
 	return metrics, nil
+}
+
+func (s *PasteStore) PasteSummaryByID(ctx context.Context, id string) (app.PasteSummary, error) {
+	var summary app.PasteSummary
+	err := contentDB(ctx, s.pool).QueryRow(ctx, `
+SELECT id, title, status, updated_at
+FROM pastes
+WHERE id = $1
+`, id).Scan(&summary.ID, &summary.Title, &summary.Status, &summary.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return app.PasteSummary{}, ErrPasteNotFound
+		}
+		return app.PasteSummary{}, fmt.Errorf("query paste summary: %w", err)
+	}
+	return summary, nil
+}
+
+func (s *PasteStore) PasteSummariesByIDs(ctx context.Context, ids []string) (map[string]app.PasteSummary, error) {
+	out := map[string]app.PasteSummary{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := contentDB(ctx, s.pool).Query(ctx, `
+SELECT id, title, status, updated_at
+FROM pastes
+WHERE id = ANY($1)
+`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("query paste summaries: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var summary app.PasteSummary
+		if err := rows.Scan(&summary.ID, &summary.Title, &summary.Status, &summary.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan paste summary: %w", err)
+		}
+		out[summary.ID] = summary
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read paste summaries: %w", err)
+	}
+	return out, nil
 }
 
 func (s *PasteStore) ListPastesByUserPage(ctx context.Context, userID string, limit int, offset int) ([]app.Paste, error) {
@@ -424,6 +467,34 @@ ORDER BY created_at ASC, id ASC
 	return attachments, nil
 }
 
+func (s *AttachmentStore) ListAttachmentsByPastes(ctx context.Context, pasteIDs []string) (map[string][]app.Attachment, error) {
+	out := map[string][]app.Attachment{}
+	if len(pasteIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT id, user_id, paste_id, file_name, content_type, size_bytes, sha256, object_key, status, scan_status, risk, image_width, image_height, download_count, created_at
+FROM attachments
+WHERE paste_id = ANY($1)
+ORDER BY created_at ASC, id ASC
+`, pasteIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query attachments by pastes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		attachment, err := scanAttachment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[attachment.PasteID] = append(out[attachment.PasteID], attachment)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read attachments by pastes: %w", err)
+	}
+	return out, nil
+}
+
 func (s *AttachmentStore) ListAttachmentsPage(ctx context.Context, query string, limit int, offset int) ([]app.Attachment, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	rows, err := s.pool.Query(ctx, `
@@ -673,6 +744,7 @@ func (s *AttachmentStore) releaseObjectRefLock(conn *pgxpool.Conn, objectKey str
 	unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, objectKey); err != nil {
+		_ = conn.Conn().Close(unlockCtx)
 		return fmt.Errorf("release object ref lock: %w", err)
 	}
 	return nil
@@ -796,6 +868,34 @@ ORDER BY created_at DESC, id DESC
 	return shares, nil
 }
 
+func (s *ShareStore) ListSharesByPastes(ctx context.Context, pasteIDs []string) (map[string][]app.Share, error) {
+	out := map[string][]app.Share{}
+	if len(pasteIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT `+shareColumns+`
+FROM shares
+WHERE paste_id = ANY($1)
+ORDER BY created_at DESC, id DESC
+`, pasteIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query shares by pastes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		share, err := scanShare(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[share.PasteID] = append(out[share.PasteID], share)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read shares by pastes: %w", err)
+	}
+	return out, nil
+}
+
 func (s *ShareStore) ListShares(ctx context.Context) ([]app.Share, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT `+shareColumns+`
@@ -916,6 +1016,10 @@ UPDATE shares SET visit_count = $2, last_visited_at = $3 WHERE id = $1
 }
 
 func (s *ShareStore) ConsumeShareDownload(ctx context.Context, shareID string, attachmentID string, userID string, dailyLimit int64, now time.Time) (app.Share, app.Attachment, error) {
+	return s.ConsumeShareDownloadSlice(ctx, shareID, attachmentID, userID, -1, true, dailyLimit, now)
+}
+
+func (s *ShareStore) ConsumeShareDownloadSlice(ctx context.Context, shareID string, attachmentID string, userID string, chargedBytes int64, countDownload bool, dailyLimit int64, now time.Time) (app.Share, app.Attachment, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	} else {
@@ -945,8 +1049,16 @@ FOR UPDATE
 	if share.RevokedAt != nil || !share.ExpiresAt.After(now) {
 		return app.Share{}, app.Attachment{}, app.E(http.StatusGone, "share_expired", "share is expired or revoked")
 	}
-	if share.MaxDownloads > 0 && share.DownloadCount >= share.MaxDownloads {
-		return app.Share{}, app.Attachment{}, app.E(http.StatusGone, "download_limit_reached", "share download limit reached")
+	if share.DownloadCount == 0 {
+		countDownload = true
+	}
+	if share.MaxDownloads > 0 {
+		if countDownload && share.DownloadCount >= share.MaxDownloads {
+			return app.Share{}, app.Attachment{}, app.E(http.StatusGone, "download_limit_reached", "share download limit reached")
+		}
+		if !countDownload && share.DownloadCount > share.MaxDownloads {
+			return app.Share{}, app.Attachment{}, app.E(http.StatusGone, "download_limit_reached", "share download limit reached")
+		}
 	}
 
 	attachment, err := scanAttachment(tx.QueryRow(ctx, `
@@ -960,6 +1072,9 @@ WHERE id = $1 AND paste_id = $2 AND status = 'active' AND scan_status = 'clean'
 		}
 		return app.Share{}, app.Attachment{}, fmt.Errorf("load shared attachment: %w", err)
 	}
+	if chargedBytes < 0 {
+		chargedBytes = attachment.Size
+	}
 	if dailyLimit < 0 {
 		dailyLimit = 0
 	}
@@ -972,7 +1087,7 @@ ON CONFLICT (user_id, metric_kind, metric_day)
 DO UPDATE SET bytes = daily_metrics.bytes + EXCLUDED.bytes
 WHERE daily_metrics.bytes + EXCLUDED.bytes <= $5::bigint
 RETURNING bytes
-`, share.UserID, "share_download", metricDay(now), attachment.Size, dailyLimit).Scan(&dailyBytes)
+`, share.UserID, "share_download", metricDay(now), chargedBytes, dailyLimit).Scan(&dailyBytes)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return app.Share{}, app.Attachment{}, app.E(http.StatusForbidden, "daily_download_limit", "daily share download traffic exceeds plan limit")
@@ -981,24 +1096,26 @@ RETURNING bytes
 	}
 	_ = dailyBytes
 
-	attachment, err = scanAttachment(tx.QueryRow(ctx, `
+	if countDownload {
+		attachment, err = scanAttachment(tx.QueryRow(ctx, `
 UPDATE attachments
 SET download_count = download_count + 1
 WHERE id = $1 AND paste_id = $2 AND status = 'active' AND scan_status = 'clean'
 RETURNING id, user_id, paste_id, file_name, content_type, size_bytes, sha256, object_key, status, scan_status, risk, image_width, image_height, download_count, created_at
 `, attachmentID, share.PasteID))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return app.Share{}, app.Attachment{}, ErrAttachmentNotFound
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return app.Share{}, app.Attachment{}, ErrAttachmentNotFound
+			}
+			return app.Share{}, app.Attachment{}, fmt.Errorf("increment shared attachment download: %w", err)
 		}
-		return app.Share{}, app.Attachment{}, fmt.Errorf("increment shared attachment download: %w", err)
-	}
-	share.DownloadCount++
-	share.LastDownloadedAt = &now
-	if _, err := tx.Exec(ctx, `
+		share.DownloadCount++
+		share.LastDownloadedAt = &now
+		if _, err := tx.Exec(ctx, `
 UPDATE shares SET download_count = $2, last_downloaded_at = $3 WHERE id = $1
 `, share.ID, share.DownloadCount, now); err != nil {
-		return app.Share{}, app.Attachment{}, fmt.Errorf("update share download: %w", err)
+			return app.Share{}, app.Attachment{}, fmt.Errorf("update share download: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return app.Share{}, app.Attachment{}, fmt.Errorf("commit share download: %w", err)

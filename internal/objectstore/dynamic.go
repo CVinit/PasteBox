@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"pastebox/internal/app"
 	"pastebox/internal/config"
@@ -79,6 +80,30 @@ func (s *DynamicS3Store) OpenObject(ctx context.Context, key string) (app.Object
 		return app.ObjectStream{}, err
 	}
 	return store.OpenObject(ctx, key)
+}
+
+func (s *DynamicS3Store) OpenObjectRange(ctx context.Context, key string, byteRange string) (app.ObjectStream, error) {
+	store, err := s.current()
+	if err != nil {
+		return app.ObjectStream{}, err
+	}
+	return store.OpenObjectRange(ctx, key, byteRange)
+}
+
+func (s *DynamicS3Store) ObjectExists(ctx context.Context, key string) (bool, error) {
+	store, err := s.current()
+	if err != nil {
+		return false, err
+	}
+	return store.ObjectExists(ctx, key)
+}
+
+func (s *DynamicS3Store) PresignGetObject(ctx context.Context, key string, contentDisposition string, contentType string, ttl time.Duration) (string, error) {
+	store, err := s.current()
+	if err != nil {
+		return "", err
+	}
+	return store.PresignGetObject(ctx, key, contentDisposition, contentType, ttl)
 }
 
 func (s *DynamicS3Store) DeleteObject(ctx context.Context, key string) error {

@@ -262,6 +262,34 @@ ORDER BY provider ASC
 	return identities, nil
 }
 
+func (s *OAuthIdentityStore) OAuthIdentitiesByUsers(ctx context.Context, userIDs []string) (map[string][]app.OAuthIdentity, error) {
+	out := map[string][]app.OAuthIdentity{}
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT user_id, provider, subject, created_at, updated_at
+FROM oauth_identities
+WHERE user_id = ANY($1)
+ORDER BY provider ASC
+`, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query oauth identities by users: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		identity, err := scanOAuthIdentity(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[identity.UserID] = append(out[identity.UserID], identity)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read oauth identities by users: %w", err)
+	}
+	return out, nil
+}
+
 func (s *OAuthIdentityStore) DeleteOAuthIdentity(ctx context.Context, userID string, provider string) error {
 	tag, err := s.pool.Exec(ctx, `
 DELETE FROM oauth_identities

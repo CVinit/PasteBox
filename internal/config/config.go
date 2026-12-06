@@ -28,7 +28,9 @@ type Config struct {
 	RateLimit               RateLimitConfig
 
 	DatabaseURL                  string
+	DatabaseMaxConns             int
 	RedisAddr                    string
+	RedisPassword                string
 	WorkerID                     string
 	WorkerHeartbeatMaxAgeSeconds int
 
@@ -52,12 +54,13 @@ type Config struct {
 }
 
 type S3Config struct {
-	Endpoint     string
-	Bucket       string
-	Region       string
-	AccessKey    string
-	SecretKey    string
-	UsePathStyle bool
+	Endpoint         string
+	Bucket           string
+	Region           string
+	AccessKey        string
+	SecretKey        string
+	UsePathStyle     bool
+	PresignDownloads bool
 }
 
 type ScannerConfig struct {
@@ -149,17 +152,20 @@ func FromEnv() Config {
 		},
 
 		DatabaseURL:                  envString("PASTEBOX_DATABASE_URL", "postgres://pastebox:pastebox@localhost:5432/pastebox?sslmode=disable"),
+		DatabaseMaxConns:             envInt("PASTEBOX_DB_MAX_CONNS", 32),
 		RedisAddr:                    envString("PASTEBOX_REDIS_ADDR", "localhost:6379"),
+		RedisPassword:                envString("PASTEBOX_REDIS_PASSWORD", ""),
 		WorkerID:                     envString("PASTEBOX_WORKER_ID", ""),
 		WorkerHeartbeatMaxAgeSeconds: envInt("PASTEBOX_WORKER_HEARTBEAT_MAX_AGE_SECONDS", 120),
 
 		S3: S3Config{
-			Endpoint:     envString("PASTEBOX_S3_ENDPOINT", "http://localhost:9000"),
-			Bucket:       envString("PASTEBOX_S3_BUCKET", "pastebox"),
-			Region:       envString("PASTEBOX_S3_REGION", "us-east-1"),
-			AccessKey:    envString("PASTEBOX_S3_ACCESS_KEY", "pastebox"),
-			SecretKey:    envString("PASTEBOX_S3_SECRET_KEY", "pastebox-secret"),
-			UsePathStyle: envBool("PASTEBOX_S3_USE_PATH_STYLE", true),
+			Endpoint:         envString("PASTEBOX_S3_ENDPOINT", "http://localhost:9000"),
+			Bucket:           envString("PASTEBOX_S3_BUCKET", "pastebox"),
+			Region:           envString("PASTEBOX_S3_REGION", "us-east-1"),
+			AccessKey:        envString("PASTEBOX_S3_ACCESS_KEY", "pastebox"),
+			SecretKey:        envString("PASTEBOX_S3_SECRET_KEY", "pastebox-secret"),
+			UsePathStyle:     envBool("PASTEBOX_S3_USE_PATH_STYLE", true),
+			PresignDownloads: envBool("PASTEBOX_S3_PRESIGN_DOWNLOADS", false),
 		},
 		Scanner: ScannerConfig{
 			Provider: envString("PASTEBOX_SCANNER_PROVIDER", "heuristic"),

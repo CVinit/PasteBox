@@ -73,3 +73,7 @@ type OAuthIdentityStore interface {
 	OAuthIdentitiesByUser(ctx context.Context, userID string) ([]OAuthIdentity, error)
 	DeleteOAuthIdentity(ctx context.Context, userID string, provider string) error
 }
+
+type BatchOAuthIdentityStore interface {
+	OAuthIdentitiesByUsers(ctx context.Context, userIDs []string) (map[string][]OAuthIdentity, error)
+}

@@ -56,14 +56,30 @@ type ObjectStore interface {
 }
 
 type ObjectStream struct {
-	Body        io.ReadCloser
-	Size        int64
-	ContentType string
+	Body         io.ReadCloser
+	Size         int64
+	TotalSize    int64
+	ContentType  string
+	ContentRange string
+	ETag         string
+	Partial      bool
 }
 
 type StreamingObjectStore interface {
 	PutObjectStream(ctx context.Context, key string, content io.Reader, size int64, contentType string) error
 	OpenObject(ctx context.Context, key string) (ObjectStream, error)
+}
+
+type StatObjectStore interface {
+	ObjectExists(ctx context.Context, key string) (bool, error)
+}
+
+type RangedObjectStore interface {
+	OpenObjectRange(ctx context.Context, key string, byteRange string) (ObjectStream, error)
+}
+
+type PresignedObjectStore interface {
+	PresignGetObject(ctx context.Context, key string, contentDisposition string, contentType string, ttl time.Duration) (string, error)
 }
 
 type ScanResult struct {
@@ -114,6 +130,18 @@ type UserContentMetricsStore interface {
 	UserContentMetrics(ctx context.Context, userID string) (UserContentMetrics, error)
 }
 
+type PasteSummary struct {
+	ID        string
+	Title     string
+	Status    string
+	UpdatedAt time.Time
+}
+
+type PasteSummaryStore interface {
+	PasteSummaryByID(ctx context.Context, id string) (PasteSummary, error)
+	PasteSummariesByIDs(ctx context.Context, ids []string) (map[string]PasteSummary, error)
+}
+
 // FilteredPagedPasteStore applies the list filters before database pagination.
 // Stores that do not implement it fall back to a user-scoped full list so
 // filters do not silently skip matching records.
@@ -132,6 +160,10 @@ type AttachmentStore interface {
 
 type PagedAttachmentStore interface {
 	ListAttachmentsPage(ctx context.Context, query string, limit int, offset int) ([]Attachment, error)
+}
+
+type BatchAttachmentStore interface {
+	ListAttachmentsByPastes(ctx context.Context, pasteIDs []string) (map[string][]Attachment, error)
 }
 
 // AtomicAttachmentDownloadStore increments a durable download counter without
@@ -213,9 +245,17 @@ type SharesByPasteStore interface {
 	ListSharesByPaste(ctx context.Context, pasteID string) ([]Share, error)
 }
 
+type BatchSharesByPasteStore interface {
+	ListSharesByPastes(ctx context.Context, pasteIDs []string) (map[string][]Share, error)
+}
+
 type AtomicShareStore interface {
 	ConsumeShareVisit(ctx context.Context, shareID string, now time.Time) (Share, error)
 	ConsumeShareDownload(ctx context.Context, shareID string, attachmentID string, userID string, dailyLimit int64, now time.Time) (Share, Attachment, error)
+}
+
+type RangedAtomicShareStore interface {
+	ConsumeShareDownloadSlice(ctx context.Context, shareID string, attachmentID string, userID string, chargedBytes int64, countDownload bool, dailyLimit int64, now time.Time) (Share, Attachment, error)
 }
 
 // ErrTransferStoreCanceled lets a store report that a publish lost to a
