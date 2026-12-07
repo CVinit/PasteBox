@@ -191,11 +191,20 @@ TypeScript strict, and build with Vite.
 - Admin form controls and action buttons must keep at least 44px touch/click
   height and visible focus/disabled states.
 - The admin panel and `.admin-grid` must not make the page horizontally
-  scrollable at 320px, 375px or desktop widths. Admin form grids use
-  `minmax(min(180px, 100%), 1fr)` so nested fields can shrink. Unit controls use
-  their own `admin-unit` inline-size container; selectable unit fields span both
-  columns when it is at most 210px wide. Fixed suffixes (such as `%`) stay beside
-  their numbers. Viewport width alone does not describe nested form space.
+  scrollable at 320px, 375px or desktop widths. Inside `.admin-panel`
+  (`container-type: inline-size`), NEVER use `repeat(auto-fit, ...)` on
+  `.admin-section .form-grid`, `.admin-section--tiles`, `.admin-metric-grid`,
+  `.queue-summary-grid`, or `.admin-record-meta` — Chromium/Blink inflates the
+  intrinsic block size of `auto-fit` grids inside inline-size containers to
+  single-column height, creating massive blank vertical gaps. Always use
+  explicit `repeat(3, minmax(0, 1fr))` / `repeat(4, minmax(0, 1fr))` column
+  tracks stepped down via `@container admin (max-width: ...)` to 2 columns and
+  `minmax(0, 1fr)`. Separate boolean toggle switches into `.admin-card-head` /
+  `.admin-toggle-bar` pill switches rather than mixing bare checkboxes into
+  numeric `.form-grid` cells, and constrain single-field selects with
+  `.admin-single-field`. Unit controls use their own `admin-unit` inline-size
+  container; selectable unit fields stack only when at most 190px wide, while
+  fixed suffixes (such as `%`) stay beside their numbers.
   Admin pages must also relax the global 320px body minimum
   to account for non-overlay scrollbar width.
 
