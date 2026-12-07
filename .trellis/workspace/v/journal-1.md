@@ -1212,3 +1212,39 @@ Resume after e6a2a884 API failures. Verified split compose rendering, path overr
 ### Next Steps
 
 - None - task complete
+
+
+## Session 35: Web UX & UI Swiss Instrument Redesign across Public, Workspace, and Admin
+
+**Date**: 2026-12-07
+**Task**: Web UX & UI Swiss Instrument Redesign across Public, Workspace, and Admin
+**Branch**: `main`
+
+### Summary
+
+Redesigned PasteBox web UI with Swiss Instrument palette, progressive send settings disclosure, deterministic admin container-query grids, pill switches, and structured settings/billing panels.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `eb00df9` | (see git log) |
+| `0bbb280` | (see git log) |
+| `7cdf5ef` | (see git log) |
+| `f52c920` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
