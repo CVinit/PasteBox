@@ -105,9 +105,11 @@ export function PublicShareScreen({
   // every image on sight would spend a download on shares that limit downloads,
   // and the reading page must not consume the sender's allowance by itself.
   const [previewID, setPreviewID] = useState("");
+  const [copiedText, setCopiedText] = useState(false);
   const shareToken = access?.share.token ?? "";
   useEffect(() => {
     setPreviewID("");
+    setCopiedText(false);
   }, [shareToken]);
   return (
     <main className="auth-screen public-share-screen">
@@ -162,7 +164,11 @@ export function PublicShareScreen({
                 type="password"
                 value={password}
               />
-              <button type="submit" disabled={busy || !password.trim()}>
+              <button
+                className="primary-button"
+                type="submit"
+                disabled={busy || !password.trim()}
+              >
                 {t("shareUnlock")}
               </button>
             </div>
@@ -235,13 +241,18 @@ export function PublicShareScreen({
               </div>
               {access.paste.text ? (
                 <button
+                  className={`primary-button${copiedText ? " is-copied" : ""}`}
                   type="button"
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(access.paste.text)
-                  }
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(access.paste.text);
+                    setCopiedText(true);
+                    if (typeof setTimeout === "function") {
+                      setTimeout(() => setCopiedText(false), 1800);
+                    }
+                  }}
                 >
                   <ClipboardCopy size={16} aria-hidden="true" />
-                  {t("copy")}
+                  {copiedText ? t("copiedShort") : t("copy")}
                 </button>
               ) : null}
             </div>
@@ -261,7 +272,6 @@ export function PublicShareScreen({
                 {transferStateLabel(endedState, transferLabels)}
               </p>
             ) : null}
-            {shareActions}
             {!endedState && access.paste.text ? (
               renderTextBody ? (
                 renderTextBody(access.paste.text, access.paste.title)
@@ -343,6 +353,9 @@ export function PublicShareScreen({
                 })
               )}
             </div>
+            {shareActions ? (
+              <div className="share-footer-actions">{shareActions}</div>
+            ) : null}
             {message ? <p className="status-line">{message}</p> : null}
           </section>
         ) : null}

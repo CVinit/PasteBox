@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { client, type ApiError } from "../../api";
 import { transferCopyFor } from "../../i18n/transferCopy";
 import type { Locale } from "../../types";
@@ -63,6 +63,7 @@ export function PickupEntry({ locale }: { locale: Locale }) {
           autoCapitalize="characters"
           autoComplete="off"
           autoCorrect="off"
+          className="pickup-code-field"
           placeholder={labels.pickupPlaceholder}
           spellCheck={false}
           value={value}
@@ -71,9 +72,13 @@ export function PickupEntry({ locale }: { locale: Locale }) {
             setMessage("");
           }}
         />
-        <button disabled={busy} type="submit">
-          <Link2 size={16} aria-hidden="true" />
-          {labels.pickupOpen}
+        <button
+          className="primary-button"
+          disabled={busy || !value.trim()}
+          type="submit"
+        >
+          <span>{labels.pickupOpen}</span>
+          <ArrowRight size={15} aria-hidden="true" />
         </button>
       </div>
       {message ? <p className="guest-status">{message}</p> : null}

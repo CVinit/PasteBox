@@ -1,9 +1,9 @@
-import { ClipboardCopy } from "lucide-react";
 import type { TransferRecord } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import { fillCopy, type TransferCopy } from "../../i18n/transferCopy";
 import type { SyncConnection } from "../../statusSync";
 import type { Locale } from "../../types";
+import { CopyFeedbackButton } from "../shared/AppearanceControls";
 import { Panel } from "../shared/Footers";
 import { ConnectionBadge } from "../shared/TransferControls";
 import {
@@ -57,7 +57,7 @@ export function SendRecordsPanel({
                 {record.itemCount > 0
                   ? fillCopy(labels.recordsFiles, { count: record.itemCount })
                   : labels.recordsText}
-                {" · "}
+                {" / "}
                 {claimProgressLine(
                   record.claimedCount,
                   record.claimQuota,
@@ -67,23 +67,25 @@ export function SendRecordsPanel({
               </span>
               <span>
                 {transferStateLabel(record.state, labels)}
-                {" · "}
+                {" / "}
                 {t("expires")} {new Date(record.expiresAt).toLocaleString()}
               </span>
               {record.pickupCode ? (
-                <span>
-                  {labels.pickupCodeLabel} {record.pickupCode}
+                <span className="send-record-code">
+                  {labels.pickupCodeLabel}{" "}
+                  <code className="pickup-inline-code">
+                    {record.pickupCode}
+                  </code>
                 </span>
               ) : null}
             </div>
-            <button
-              type="button"
-              onClick={() => onCopy(record.shareUrl ?? "")}
+            <CopyFeedbackButton
+              copiedLabel={t("copiedShort")}
               disabled={!record.shareUrl}
-            >
-              <ClipboardCopy size={16} aria-hidden="true" />
-              {t("copy")}
-            </button>
+              label={t("copy")}
+              onCopied={onCopy}
+              value={record.shareUrl ?? ""}
+            />
           </article>
         ))
       )}

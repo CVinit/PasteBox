@@ -462,6 +462,9 @@ export const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     unitFiles: "files",
     unitPercent: "%",
     unitRequests: "requests",
+    copiedShort: "Copied",
+    unlimitedZeroHint: "0 = unlimited",
+    shareLinkLabel: "Share link",
   },
   "zh-CN": {
     privateCloudClipboard: "文件中转 · 跨设备传文件",
@@ -921,5 +924,8 @@ export const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     unitFiles: "个文件",
     unitPercent: "%",
     unitRequests: "次",
+    copiedShort: "已复制",
+    unlimitedZeroHint: "0 表示不限",
+    shareLinkLabel: "分享链接",
   },
 };

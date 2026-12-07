@@ -1,13 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import {
-  Ban,
-  Image as ImageIcon,
-  Link2,
-  RotateCcw,
-  Sparkles,
-  UploadCloud,
-  X,
-} from "lucide-react";
+import { Ban, Link2, RotateCcw, UploadCloud } from "lucide-react";
 import {
   client,
   formatBytes,
@@ -422,22 +414,27 @@ export function GuestWorkbench({
     return () => window.removeEventListener("paste", handleWindowPaste);
   }, []);
 
+  const currentUsedBytes =
+    mode === "text"
+      ? textBytes
+      : activeQueue.items.reduce((sum, item) => sum + item.file.size, 0);
+
   return (
     <div className="guest-workbench" aria-label={labels.hint}>
-      <div className="clipboard-window-bar guest-workbench-bar">
-        <span />
-        <span />
-        <span />
-        <strong>PasteBox</strong>
+      <div className="guest-workbench-head">
+        <SendModeTabs
+          ariaLabel="PasteBox"
+          className="guest-workbench-tabs"
+          idPrefix="guest"
+          mode={mode}
+          onSelect={switchSendMode}
+          labels={transferLabels}
+        />
+        <span className="guest-capacity-meter">
+          {formatBytes(currentUsedBytes)} /{" "}
+          {formatBytes(config.singlePasteBytes)}
+        </span>
       </div>
-      <SendModeTabs
-        ariaLabel="PasteBox"
-        className="guest-workbench-tabs"
-        idPrefix="guest"
-        mode={mode}
-        onSelect={switchSendMode}
-        labels={transferLabels}
-      />
       <div
         aria-labelledby={activeTabId}
         className="guest-workbench-panel"
@@ -454,19 +451,18 @@ export function GuestWorkbench({
         role="tabpanel"
       >
         {mode !== "file" ? (
-          <label className="guest-field">
-            <span>{labels.titlePlaceholder}</span>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder={labels.titlePlaceholder}
-            />
-          </label>
+          <input
+            aria-label={labels.titlePlaceholder}
+            className="guest-title-input"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={labels.titlePlaceholder}
+          />
         ) : null}
         {mode === "text" ? (
-          <label className="guest-field guest-field--text">
-            <span>{transferLabels.modeText}</span>
+          <div className="guest-field guest-field--text">
             <textarea
+              aria-label={transferLabels.modeText}
               value={text}
               onChange={(event) => setText(event.target.value)}
               placeholder={labels.textPlaceholder}
@@ -474,7 +470,7 @@ export function GuestWorkbench({
             <small className="guest-limit-note">
               {labels.textLimit}: {formatBytes(config.singleTextBytes)}
             </small>
-          </label>
+          </div>
         ) : mode === "image" ? (
           <>
             <label
@@ -592,67 +588,66 @@ export function GuestWorkbench({
         ) : null}
       </div>
       <div className="guest-workbench-actions">
-        <span>
-          {labels.hint} ·{" "}
-          {formatBytes(
-            mode === "text"
-              ? textBytes
-              : activeQueue.items.reduce(
-                  (sum, item) => sum + item.file.size,
-                  0,
-                ),
-          )}{" "}
-          / {formatBytes(config.singlePasteBytes)}
-        </span>
-        {mode === "text" ? (
-          <button
-            type="button"
-            onClick={sendGuestText}
-            disabled={
-              guestText.phase === "sending" ||
-              (config.requireTurnstile && !guestTurnstileToken)
-            }
-          >
-            <Link2 size={16} aria-hidden="true" />
-            {guestText.phase === "sending"
-              ? transferLabels.sendingText
-              : transferLabels.sendText}
-          </button>
-        ) : (
-          <>
-            {activeQueue.canSend ? (
-              <button
-                type="button"
-                onClick={activeQueue.start}
-                disabled={config.requireTurnstile && !guestTurnstileToken}
-              >
-                <UploadCloud size={16} aria-hidden="true" />
-                {fillCopy(transferLabels.sendFiles, {
-                  count: activeQueue.items.length,
-                })}
-              </button>
-            ) : null}
-            {activeQueue.phase === "failed" ? (
-              <button type="button" onClick={activeQueue.retry}>
-                <RotateCcw size={16} aria-hidden="true" />
-                {activeQueue.counts.failed > 0
-                  ? transferLabels.retryFailed
-                  : transferLabels.retrySend}
-              </button>
-            ) : null}
-            {activeQueue.phase === "uploading" ||
-            activeQueue.phase === "publishing" ||
-            activeQueue.phase === "failed" ? (
-              <button
-                type="button"
-                onClick={() => void cancelGuestSend(activeQueue)}
-              >
-                <Ban size={16} aria-hidden="true" />
-                {transferLabels.cancelSend}
-              </button>
-            ) : null}
-          </>
-        )}
+        <span className="guest-hint-text">{labels.hint}</span>
+        <div className="guest-action-buttons">
+          {mode === "text" ? (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={sendGuestText}
+              disabled={
+                guestText.phase === "sending" ||
+                text.trim() === "" ||
+                (config.requireTurnstile && !guestTurnstileToken)
+              }
+            >
+              <Link2 size={16} aria-hidden="true" />
+              {guestText.phase === "sending"
+                ? transferLabels.sendingText
+                : transferLabels.sendText}
+            </button>
+          ) : (
+            <>
+              {activeQueue.canSend ? (
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={activeQueue.start}
+                  disabled={config.requireTurnstile && !guestTurnstileToken}
+                >
+                  <UploadCloud size={16} aria-hidden="true" />
+                  {fillCopy(transferLabels.sendFiles, {
+                    count: activeQueue.items.length,
+                  })}
+                </button>
+              ) : activeQueue.canStage ? (
+                <button className="primary-button" type="button" disabled>
+                  <UploadCloud size={16} aria-hidden="true" />
+                  {transferLabels.sendFile}
+                </button>
+              ) : null}
+              {activeQueue.phase === "failed" ? (
+                <button type="button" onClick={activeQueue.retry}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  {activeQueue.counts.failed > 0
+                    ? transferLabels.retryFailed
+                    : transferLabels.retrySend}
+                </button>
+              ) : null}
+              {activeQueue.phase === "uploading" ||
+              activeQueue.phase === "publishing" ||
+              activeQueue.phase === "failed" ? (
+                <button
+                  type="button"
+                  onClick={() => void cancelGuestSend(activeQueue)}
+                >
+                  <Ban size={16} aria-hidden="true" />
+                  {transferLabels.cancelSend}
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
       </div>
       {mode === "text" ? (
         guestTextStatusText ? (
@@ -705,14 +700,15 @@ export function GuestWorkbench({
             className="guest-limit-modal"
             role="dialog"
           >
-            <span className="eyebrow">{labels.modalEyebrow}</span>
             <h3 id={modalTitleId}>{labels.modalTitle}</h3>
             <p>{limitMessage}</p>
-            <div>
+            <div className="guest-limit-actions">
               <button type="button" onClick={() => setLimitMessage("")}>
                 {labels.cancel}
               </button>
-              <a href="/login">{labels.login}</a>
+              <a className="primary-button" href="/login">
+                {labels.login}
+              </a>
             </div>
           </section>
         </div>

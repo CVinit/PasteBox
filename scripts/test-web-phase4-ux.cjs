@@ -202,8 +202,54 @@ test("Phase 4 locales, theme resolver, dark mode variables, OpenGraph tags, and 
   assert.equal(appearanceMod.storedThemeMode(), "dark");
 
   const css = fs.readFileSync(path.join(root, "web/src/styles.css"), "utf8");
-  assert.ok(css.includes(':root[data-theme="dark"]'), "Relume dark mode root variables must exist");
-  assert.ok(css.includes("--field-bg: #151412;"), "dark form field background must be recessed");
+  assert.ok(
+    css.includes(':root[data-theme="dark"]'),
+    "Swiss dark mode root variables must exist",
+  );
+  assert.ok(
+    css.includes("--brand-teal: #0f766e;"),
+    "Swiss Instrument Courier Pine accent must be active",
+  );
+  assert.ok(
+    css.includes("--field-bg: #101317;"),
+    "dark form field background must be recessed",
+  );
+  assert.ok(
+    !css.includes("--relume-gradient"),
+    "decorative coral-violet gradient must be removed",
+  );
+
+  const transferMod = loadTsModule(
+    "web/src/features/shared/TransferControls.tsx",
+  );
+  const transferCopyMod = loadTsModule("web/src/i18n/transferCopy.ts");
+  const collapsedSettingsHtml = renderToStaticMarkup(
+    React.createElement(transferMod.SendSettingsFields, {
+      burnAfterReading: true,
+      claimQuota: 3,
+      expiresInSeconds: 86400,
+      expiryOptions: [{ seconds: 86400, label: "24 小时" }],
+      labels: transferCopyMod.transferCopyFor("zh-CN"),
+      maxClaimQuota: 10,
+      onBurnAfterReading: () => {},
+      onClaimQuota: () => {},
+      onExpiry: () => {},
+      onPassword: () => {},
+      password: "secret",
+    }),
+  );
+  assert.ok(
+    collapsedSettingsHtml.includes('aria-expanded="false"'),
+    "SendSettingsFields must default to collapsed summary disclosure",
+  );
+  assert.ok(collapsedSettingsHtml.includes("24 小时"));
+  assert.ok(collapsedSettingsHtml.includes("可领 3 次"));
+  assert.ok(collapsedSettingsHtml.includes("已设密码"));
+  assert.ok(collapsedSettingsHtml.includes("阅后即焚"));
+  assert.ok(
+    !collapsedSettingsHtml.includes('type="password"'),
+    "collapsed SendSettingsFields must hide raw inputs until expanded",
+  );
 
   const indexHtml = fs.readFileSync(path.join(root, "web/index.html"), "utf8");
   assert.ok(indexHtml.includes('property="og:title"'), "OpenGraph title tag must exist");

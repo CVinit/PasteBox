@@ -1,10 +1,11 @@
 import {
+  Check,
   ClipboardCopy,
   Github,
   KeyRound,
   MailCheck,
   ShieldCheck,
-  Sparkles,
+  UserPlus,
 } from "lucide-react";
 import type { RegistrationConfig } from "../../api";
 import { copyFor } from "../../i18n/copy";
@@ -85,37 +86,42 @@ export function AuthScreen({
           </div>
         </a>
         <div className="auth-product-copy">
-          <span className="eyebrow">{content.eyebrow}</span>
           <h1>{isRegister ? content.primaryCta : content.secondaryCta}</h1>
           <p>{content.subtitle}</p>
         </div>
-        <div className="auth-preview-card">
+        <ul className="auth-highlights">
           {content.features.map((feature) => (
-            <article key={feature.title}>
-              <span>{feature.stat}</span>
-              <strong>{feature.title}</strong>
-              <p>{feature.body}</p>
-            </article>
+            <li key={feature.title}>
+              <span className="auth-highlight-check">
+                <Check size={14} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>{feature.title}</strong>
+                <p>{feature.body}</p>
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
       <section className="auth-panel auth-form-panel">
-        {onThemeChange ? (
-          <AppearanceControls
-            locale={locale}
-            onLocaleChange={onLocaleChange}
-            onThemeChange={onThemeChange}
-            theme={theme}
-          />
-        ) : null}
-        <div className="auth-mode-tabs" aria-label="Authentication mode">
-          <a className={isRegister ? "" : "active"} href="/login">
-            {t("login")}
-          </a>
-          <a className={isRegister ? "active" : ""} href="/register">
-            {t("register")}
-          </a>
+        <div className="auth-panel-top">
+          <div className="auth-mode-tabs" aria-label="Authentication mode">
+            <a className={isRegister ? "" : "active"} href="/login">
+              {t("login")}
+            </a>
+            <a className={isRegister ? "active" : ""} href="/register">
+              {t("register")}
+            </a>
+          </div>
+          {onThemeChange ? (
+            <AppearanceControls
+              locale={locale}
+              onLocaleChange={onLocaleChange}
+              onThemeChange={onThemeChange}
+              theme={theme}
+            />
+          ) : null}
         </div>
 
         <form
@@ -255,9 +261,13 @@ export function AuthScreen({
               )}
             </div>
           ) : null}
-          <button className="auth-submit" type="submit" disabled={busy}>
+          <button
+            className="auth-submit primary-button"
+            type="submit"
+            disabled={busy}
+          >
             {isRegister ? (
-              <Sparkles size={16} aria-hidden="true" />
+              <UserPlus size={16} aria-hidden="true" />
             ) : (
               <KeyRound size={16} aria-hidden="true" />
             )}
@@ -271,24 +281,29 @@ export function AuthScreen({
 
         {!isPasswordReset ? (
           <>
-            <button
-              className="auth-oauth-button"
-              type="button"
-              onClick={onGoogle}
-              disabled={busy}
-            >
-              <ShieldCheck size={16} aria-hidden="true" />
-              {t("google")}
-            </button>
-            <button
-              className="auth-oauth-button"
-              type="button"
-              onClick={onGithub}
-              disabled={busy}
-            >
-              <Github size={16} aria-hidden="true" />
-              {t("github")}
-            </button>
+            <div className="auth-divider">
+              <span>{t("orContinueWith")}</span>
+            </div>
+            <div className="auth-oauth-row">
+              <button
+                className="auth-oauth-button"
+                type="button"
+                onClick={onGoogle}
+                disabled={busy}
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                {t("google")}
+              </button>
+              <button
+                className="auth-oauth-button"
+                type="button"
+                onClick={onGithub}
+                disabled={busy}
+              >
+                <Github size={16} aria-hidden="true" />
+                {t("github")}
+              </button>
+            </div>
           </>
         ) : null}
 
@@ -300,16 +315,18 @@ export function AuthScreen({
         ) : null}
 
         {!isRegister && !isPasswordReset ? (
-          <button
-            className="auth-forgot-button"
-            type="button"
-            onClick={onPasswordReset}
-            disabled={busy || !auth.email.trim()}
-          >
-            <MailCheck size={16} aria-hidden="true" />
+          <div className="auth-forgot-row">
             <span>{t("forgotPassword")}</span>
-            <strong>{t("sendResetEmail")}</strong>
-          </button>
+            <button
+              className="ghost-button auth-forgot-inline"
+              type="button"
+              onClick={onPasswordReset}
+              disabled={busy || !auth.email.trim()}
+            >
+              <MailCheck size={15} aria-hidden="true" />
+              {t("sendResetEmail")}
+            </button>
+          </div>
         ) : null}
 
         {isPasswordReset ? (

@@ -414,6 +414,9 @@ export const copy: Record<Locale, Record<string, string>> = {
     copyText: "複製文字",
     extendPaste: "延長內容",
     deletePaste: "刪除內容",
+    copiedShort: "已複製",
+    unlimitedZeroHint: "0 表示不限",
+    shareLinkLabel: "分享連結",
   },
   es: {
     ...baseCopy.en,
@@ -839,6 +842,9 @@ export const copy: Record<Locale, Record<string, string>> = {
     copyText: "Copiar texto",
     extendPaste: "Extender paste",
     deletePaste: "Eliminar paste",
+    copiedShort: "Copiado",
+    unlimitedZeroHint: "0 = sin límite",
+    shareLinkLabel: "Enlace compartido",
   },
 };
 

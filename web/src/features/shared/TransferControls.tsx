@@ -1,11 +1,13 @@
-import { useId, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  ClipboardCopy,
+  ChevronDown,
   Clock3,
   FileText,
   FileUp,
+  Flame,
   Image as ImageIcon,
   KeyRound,
+  SlidersHorizontal,
   Users,
 } from "lucide-react";
 import {
@@ -13,6 +15,7 @@ import {
   shareStatusStreamPath,
   type TransferStatusSnapshot,
 } from "../../api";
+import { copyFor } from "../../i18n/copy";
 import { fillCopy, type TransferCopy } from "../../i18n/transferCopy";
 import { useStatusStream, type SyncConnection } from "../../statusSync";
 import type {
@@ -20,7 +23,7 @@ import type {
   TransferQueueShare,
 } from "../../transferQueue";
 import type { Locale, SendMode } from "../../types";
-import { ShareDeliveryExtras } from "./AppearanceControls";
+import { CopyFeedbackButton, ShareDeliveryExtras } from "./AppearanceControls";
 import {
   claimProgressLine,
   clampClaimQuota,
@@ -120,27 +123,36 @@ export function ConnectionBadge({
 
 export function PickupCodeRow({
   code,
+  copiedLabel,
   labelClassName,
   labels,
   onCopy,
 }: {
   code: string;
+  copiedLabel: string;
   labelClassName: string;
   labels: TransferCopy;
   onCopy: (code: string) => void;
 }) {
   if (!code) return null;
   return (
-    <>
-      <p className={labelClassName}>{labels.pickupCodeLabel}</p>
-      <div className="guest-share-result">
-        <input aria-label={labels.pickupCodeLabel} readOnly value={code} />
-        <button type="button" onClick={() => onCopy(code)}>
-          <ClipboardCopy size={16} aria-hidden="true" />
-          {labels.copyCode}
-        </button>
+    <div className="pickup-code-block">
+      <span className={labelClassName}>{labels.pickupCodeLabel}</span>
+      <div className="guest-share-result pickup-code-row">
+        <input
+          aria-label={labels.pickupCodeLabel}
+          className="mono-code-input"
+          readOnly
+          value={code}
+        />
+        <CopyFeedbackButton
+          copiedLabel={copiedLabel}
+          label={labels.copyCode}
+          onCopied={onCopy}
+          value={code}
+        />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -169,6 +181,7 @@ export function SendShareResult({
   wrapperClassName: string;
   labels: TransferCopy;
 }) {
+  const t = copyFor(locale);
   // The success page watches its own send over the share's status channel: the
   // same channel a recipient uses, authorized by the page grant publishing
   // handed the sender. The static quota the sender chose is replaced by the
@@ -183,14 +196,18 @@ export function SendShareResult({
         <p className={lineClassName}>{labels.linkReady}</p>
       ) : null}
       <div className="guest-share-result">
-        <input readOnly value={share.url} />
-        <button type="button" onClick={() => onCopy(share.url)}>
-          <ClipboardCopy size={16} aria-hidden="true" />
-          {copyLabel}
-        </button>
+        <input className="mono-url-input" readOnly value={share.url} />
+        <CopyFeedbackButton
+          className="primary-button"
+          copiedLabel={t("copiedShort")}
+          label={copyLabel}
+          onCopied={onCopy}
+          value={share.url}
+        />
       </div>
       <PickupCodeRow
         code={share.pickupCode ?? ""}
+        copiedLabel={t("copiedShort")}
         labelClassName={lineClassName}
         labels={labels}
         onCopy={onCopyCode ?? onCopy}
@@ -275,89 +292,152 @@ export function SendSettingsFields({
 }) {
   const labelId = useId();
   const hintId = useId();
+  const bodyId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const activeExpiryLabel =
+    expiryOptions.find((option) => option.seconds === expiresInSeconds)
+      ?.label ??
+    expiryOptions[0]?.label ??
+    "";
+  const hasPassword = password.trim().length > 0;
+
   return (
-    <div className="send-settings-group">
-      {/* The group is named on screen, so a password typed here cannot be
-          mistaken for a setting of the record the composer also creates. */}
-      <span className="send-settings-label" id={labelId}>
-        {labels.settingsLabel}
-      </span>
-      <div aria-labelledby={labelId} className="send-settings" role="group">
-        <label>
-          <Clock3 size={16} aria-hidden="true" />
-          <select
-            aria-label={labels.expiryLabel}
-            disabled={expiryOptions.length < 2}
-            value={expiresInSeconds}
-            onChange={(event) => onExpiry(Number(event.target.value))}
-          >
-            {expiryOptions.map((option) => (
-              <option key={option.seconds} value={option.seconds}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <KeyRound size={16} aria-hidden="true" />
-          <input
-            aria-label={labels.passwordLabel}
-            autoComplete="new-password"
-            onChange={(event) => onPassword(event.target.value)}
-            placeholder={labels.passwordPlaceholder}
-            type="password"
-            value={password}
+    <div
+      className={`send-settings-group${expanded ? " send-settings-group--open" : ""}`}
+    >
+      <div className="send-settings-summary">
+        <div className="send-settings-summary-main">
+          <SlidersHorizontal size={14} aria-hidden="true" />
+          <span className="send-settings-label" id={labelId}>
+            {labels.settingsLabel}
+          </span>
+          <div className="send-settings-pills">
+            {activeExpiryLabel ? (
+              <span className="settings-summary-pill">
+                <Clock3 size={12} aria-hidden="true" />
+                {activeExpiryLabel}
+              </span>
+            ) : null}
+            <span className="settings-summary-pill">
+              <Users size={12} aria-hidden="true" />
+              {fillCopy(labels.settingsSlots, { count: claimQuota })}
+            </span>
+            {hasPassword ? (
+              <span className="settings-summary-pill settings-summary-pill--active">
+                <KeyRound size={12} aria-hidden="true" />
+                {labels.settingsProtected}
+              </span>
+            ) : null}
+            {loginRequired ? (
+              <span className="settings-summary-pill settings-summary-pill--active">
+                {labels.loginRequired}
+              </span>
+            ) : null}
+            {burnAfterReading ? (
+              <span className="settings-summary-pill settings-summary-pill--active">
+                <Flame size={12} aria-hidden="true" />
+                {labels.burnLabel}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <button
+          aria-controls={bodyId}
+          aria-expanded={expanded}
+          className="ghost-button send-settings-disclosure"
+          onClick={() => setExpanded((open) => !open)}
+          type="button"
+        >
+          <span>
+            {expanded ? labels.settingsToggleHide : labels.settingsToggleShow}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={expanded ? "chevron-open" : ""}
+            size={15}
           />
-        </label>
-        {/* The count is never empty — clampClaimQuota keeps it at one or more —
-            so a placeholder here would never be painted. The icon, the
-            accessible name and the hint below are what label this field. */}
-        <label>
-          <Users size={16} aria-hidden="true" />
-          <input
-            aria-describedby={hintId}
-            aria-label={labels.claimQuotaLabel}
-            max={maxClaimQuota > 0 ? maxClaimQuota : undefined}
-            min={1}
-            onChange={(event) =>
-              onClaimQuota(
-                clampClaimQuota(Number(event.target.value), maxClaimQuota),
-              )
-            }
-            type="number"
-            value={claimQuota}
-          />
-        </label>
-        {onLoginRequired ? (
-          <label className="send-settings-toggle">
-            <input
-              checked={loginRequired}
-              onChange={(event) => onLoginRequired(event.target.checked)}
-              type="checkbox"
-            />
-            <span>{labels.loginRequired}</span>
-          </label>
-        ) : null}
-        {onBurnAfterReading ? (
-          <label className="send-settings-toggle">
-            <input
-              checked={burnAfterReading}
-              onChange={(event) => onBurnAfterReading(event.target.checked)}
-              type="checkbox"
-            />
-            <span>{labels.burnLabel}</span>
-          </label>
-        ) : null}
+        </button>
       </div>
-      {/* The count is anonymous slots, not a recipient list, so the wording
-          says so instead of implying verified people. */}
-      <small className="send-settings-hint" id={hintId}>
-        {labels.claimQuotaHint}
-      </small>
-      {/* The destructive scope is stated before the switch can be turned on, so
-          nobody has to enable it to find out what it destroys. */}
-      {onBurnAfterReading ? (
-        <small className="send-settings-hint">{labels.burnHint}</small>
+      {expanded ? (
+        <div
+          aria-labelledby={labelId}
+          className="send-settings-body"
+          id={bodyId}
+          role="group"
+        >
+          <div className="send-settings">
+            <label>
+              <Clock3 size={16} aria-hidden="true" />
+              <select
+                aria-label={labels.expiryLabel}
+                disabled={expiryOptions.length < 2}
+                value={expiresInSeconds}
+                onChange={(event) => onExpiry(Number(event.target.value))}
+              >
+                {expiryOptions.map((option) => (
+                  <option key={option.seconds} value={option.seconds}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <KeyRound size={16} aria-hidden="true" />
+              <input
+                aria-label={labels.passwordLabel}
+                autoComplete="new-password"
+                onChange={(event) => onPassword(event.target.value)}
+                placeholder={labels.passwordPlaceholder}
+                type="password"
+                value={password}
+              />
+            </label>
+            <label>
+              <Users size={16} aria-hidden="true" />
+              <input
+                aria-describedby={hintId}
+                aria-label={labels.claimQuotaLabel}
+                max={maxClaimQuota > 0 ? maxClaimQuota : undefined}
+                min={1}
+                onChange={(event) =>
+                  onClaimQuota(
+                    clampClaimQuota(Number(event.target.value), maxClaimQuota),
+                  )
+                }
+                type="number"
+                value={claimQuota}
+              />
+            </label>
+            {onLoginRequired ? (
+              <label className="send-settings-toggle">
+                <input
+                  checked={loginRequired}
+                  onChange={(event) => onLoginRequired(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>{labels.loginRequired}</span>
+              </label>
+            ) : null}
+            {onBurnAfterReading ? (
+              <label className="send-settings-toggle">
+                <input
+                  checked={burnAfterReading}
+                  onChange={(event) => onBurnAfterReading(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>{labels.burnLabel}</span>
+              </label>
+            ) : null}
+          </div>
+          <div className="send-settings-hints">
+            <small className="send-settings-hint" id={hintId}>
+              {labels.claimQuotaHint}
+            </small>
+            {onBurnAfterReading ? (
+              <small className="send-settings-hint">{labels.burnHint}</small>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </div>
   );

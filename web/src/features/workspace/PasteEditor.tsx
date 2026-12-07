@@ -121,7 +121,12 @@ export function PasteEditor({
           </button>
         </div>
       ) : null}
-      <button type="button" onClick={onSave} disabled={!paste}>
+      <button
+        className="primary-button"
+        type="button"
+        onClick={onSave}
+        disabled={!paste}
+      >
         {t("save")}
       </button>
     </Panel>

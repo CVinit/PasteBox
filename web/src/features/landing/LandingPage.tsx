@@ -1,10 +1,4 @@
-import {
-  CheckCircle2,
-  ClipboardCopy,
-  KeyRound,
-  Sparkles,
-  UserRound,
-} from "lucide-react";
+import { ArrowRight, ClipboardCopy, UserRound } from "lucide-react";
 import {
   formatBytes,
   formatDuration,
@@ -110,7 +104,6 @@ export function LandingPage({
           </div>
         </a>
         <nav className="landing-links" aria-label="Product navigation">
-          <a href="#product">{content.navProduct}</a>
           <a href="#security">{content.navSecurity}</a>
           {showPricing ? <a href="#pricing">{content.navPricing}</a> : null}
         </nav>
@@ -153,25 +146,8 @@ export function LandingPage({
 
       <section className="landing-hero" id="product">
         <div className="landing-copy">
-          <span className="eyebrow">{content.eyebrow}</span>
           <h1>{content.title}</h1>
-          <p>{content.subtitle}</p>
-          <div className="landing-cta-row">
-            <a
-              className="landing-primary-button large"
-              href={user ? "/app" : "/register"}
-            >
-              <Sparkles size={18} aria-hidden="true" />
-              {user ? t("openWorkspace") : content.primaryCta}
-            </a>
-            <a
-              className="landing-link-button large"
-              href={user ? "/app" : "/login"}
-            >
-              <KeyRound size={18} aria-hidden="true" />
-              {user ? user.displayName || user.email : content.secondaryCta}
-            </a>
-          </div>
+          <p className="landing-lead">{content.subtitle}</p>
           <PickupEntry locale={locale} />
           {facts.length > 0 ? (
             <ul className="landing-facts">
@@ -183,6 +159,22 @@ export function LandingPage({
               ))}
             </ul>
           ) : null}
+          <div className="landing-account-prompt">
+            {user ? (
+              <a className="landing-inline-cta" href="/app">
+                <span>{t("openWorkspace")}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </a>
+            ) : (
+              <>
+                <span>{t("wantSavedHistory")}</span>
+                <a className="landing-inline-cta" href="/register">
+                  <span>{content.primaryCta}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </a>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="landing-hero-art">
@@ -197,24 +189,10 @@ export function LandingPage({
         </div>
       </section>
 
-      <section className="landing-strip" aria-label="Clipboard workflow">
-        {content.steps.map((step, index) => (
-          <article key={step.title}>
-            <span>{String(index + 1).padStart(2, "0")}</span>
-            <strong>{step.title}</strong>
-            <p>{step.body}</p>
-          </article>
-        ))}
-      </section>
-
       <section className="landing-feature-grid" id="security">
-        <div className="landing-section-heading">
-          <span className="eyebrow">{content.workspaceTitle}</span>
-          <h2>{content.workspaceBody}</h2>
-        </div>
         {content.features.map((feature) => (
           <article className="landing-feature-card" key={feature.title}>
-            <span>{feature.stat}</span>
+            <span className="feature-stat-tag">{feature.stat}</span>
             <strong>{feature.title}</strong>
             <p>{feature.body}</p>
           </article>
@@ -224,7 +202,6 @@ export function LandingPage({
       {showPricing ? (
         <section className="landing-pricing" id="pricing">
           <div className="landing-section-heading">
-            <span className="eyebrow">{content.navPricing}</span>
             <h2>{t("stripeUsdtPayments")}</h2>
           </div>
           <div className="landing-plan-grid">
@@ -233,10 +210,12 @@ export function LandingPage({
                 className={`landing-plan-card landing-plan-card--${plan.id}`}
                 key={plan.id}
               >
-                <strong>{plan.name}</strong>
-                <span>
-                  {plan.activePasteLimit.toLocaleString()} {t("activePastes")}
-                </span>
+                <div className="landing-plan-head">
+                  <strong>{plan.name}</strong>
+                  <span>
+                    {plan.activePasteLimit.toLocaleString()} {t("activePastes")}
+                  </span>
+                </div>
                 <dl>
                   <div>
                     <dt>{t("storage")}</dt>
@@ -252,35 +231,13 @@ export function LandingPage({
           </div>
           {showcasePlan ? (
             <p className="landing-footnote">
-              {showcasePlan.name} ·{" "}
-              {formatBytes(showcasePlan.activeStorageBytes)} ·{" "}
+              {showcasePlan.name} /{" "}
+              {formatBytes(showcasePlan.activeStorageBytes)} /{" "}
               {formatDuration(showcasePlan.maxRetentionSeconds)}
             </p>
           ) : null}
         </section>
       ) : null}
-
-      <section className="landing-cta-band" aria-label={content.ctaTitle}>
-        <div className="landing-cta-band-copy">
-          <h2>{content.ctaTitle}</h2>
-          <p>{content.ctaBody}</p>
-          <ul className="landing-cta-badges">
-            {content.ctaBadges.map((badge) => (
-              <li key={badge}>
-                <CheckCircle2 size={15} aria-hidden="true" />
-                {badge}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <a
-          className="landing-primary-button large"
-          href={user ? "/app" : "/register"}
-        >
-          <Sparkles size={18} aria-hidden="true" />
-          {user ? t("openWorkspace") : content.primaryCta}
-        </a>
-      </section>
 
       <PublicFooter locale={locale} />
     </main>

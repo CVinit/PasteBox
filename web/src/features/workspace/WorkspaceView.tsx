@@ -29,7 +29,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  Sparkles,
   Tags,
   UploadCloud,
   UserRound,
@@ -71,6 +70,9 @@ import type {
 } from "../../types";
 import {
   AppearanceControls,
+  CopyFeedbackButton,
+  ShareDeliveryExtras,
+  resolveShareUrl,
   type ThemeMode,
 } from "../shared/AppearanceControls";
 import { Panel, WorkspaceFooter } from "../shared/Footers";
@@ -521,7 +523,7 @@ export function WorkspaceView({
 
           <section className="quota-panel" aria-label={t("currentPlan")}>
             <div className="quota-heading">
-              <span className="eyebrow">{t("currentPlan")}</span>
+              <span className="quota-label">{t("currentPlan")}</span>
               <strong>{activePlan?.name ?? user.planId}</strong>
             </div>
             <dl className="workspace-usage">
@@ -672,25 +674,21 @@ export function WorkspaceView({
 
         {view === "inbox" ? (
           <>
-            <section className="composer" aria-labelledby="new-paste-title">
-              <div className="composer-heading">
-                <div>
-                  <span className="eyebrow">{t("newPrivatePaste")}</span>
-                  <h1 id="new-paste-title">{t("createSecureDrop")}</h1>
-                </div>
+            <section className="composer" aria-label={t("newPrivatePaste")}>
+              <div className="composer-toolbar">
+                <SendModeTabs
+                  ariaLabel={t("newPrivatePaste")}
+                  className="send-mode-tabs"
+                  idPrefix="send"
+                  mode={sendMode}
+                  onSelect={switchSendMode}
+                  labels={transferLabels}
+                />
                 <div className="privacy-badge">
-                  <LockKeyhole size={16} aria-hidden="true" />
-                  {t("private")}
+                  <LockKeyhole size={14} aria-hidden="true" />
+                  <span>{t("private")}</span>
                 </div>
               </div>
-              <SendModeTabs
-                ariaLabel={t("newPrivatePaste")}
-                className="send-mode-tabs"
-                idPrefix="send"
-                mode={sendMode}
-                onSelect={switchSendMode}
-                labels={transferLabels}
-              />
               <div
                 aria-labelledby={`send-tab-${sendMode}`}
                 className="send-panel"
@@ -797,12 +795,6 @@ export function WorkspaceView({
                         : t("upgradeForTags")}
                     </span>
                   </label>
-                  {sendMode === "text" ? (
-                    <button type="button" onClick={createPaste} disabled={busy}>
-                      <Sparkles size={16} aria-hidden="true" />
-                      {transferLabels.createRecord}
-                    </button>
-                  ) : null}
                 </div>
                 <SendSettingsFields
                   burnAfterReading={sendSettings.burnAfterReading}
@@ -833,7 +825,7 @@ export function WorkspaceView({
                   password={sendSettings.password}
                 />
 
-                <div className="button-row compact">
+                <div className="button-row compact composer-action-bar">
                   {sendMode === "file" && selectedPaste ? (
                     <>
                       <button
@@ -858,21 +850,37 @@ export function WorkspaceView({
                     </>
                   ) : null}
                   {sendMode === "text" ? (
-                    <button
-                      type="button"
-                      disabled={
-                        draft.text.trim() === "" || textSend.phase === "sending"
-                      }
-                      onClick={sendTextDraft}
-                    >
-                      <Link2 size={16} aria-hidden="true" />
-                      {textSend.phase === "sending"
-                        ? transferLabels.sendingText
-                        : transferLabels.sendText}
-                    </button>
+                    <>
+                      <button
+                        className="primary-button"
+                        type="button"
+                        onClick={createPaste}
+                        disabled={busy || draft.text.trim() === ""}
+                      >
+                        <Archive size={16} aria-hidden="true" />
+                        {transferLabels.createRecord}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          draft.text.trim() === "" ||
+                          textSend.phase === "sending"
+                        }
+                        onClick={sendTextDraft}
+                      >
+                        <Link2 size={16} aria-hidden="true" />
+                        {textSend.phase === "sending"
+                          ? transferLabels.sendingText
+                          : transferLabels.sendText}
+                      </button>
+                    </>
                   ) : null}
                   {sendMode !== "text" && activeSendQueue.canSend ? (
-                    <button type="button" onClick={activeSendQueue.start}>
+                    <button
+                      className="primary-button"
+                      type="button"
+                      onClick={activeSendQueue.start}
+                    >
                       <UploadCloud size={16} aria-hidden="true" />
                       {fillCopy(transferLabels.sendFiles, {
                         count: activeSendQueue.items.length,
@@ -1098,49 +1106,72 @@ export function WorkspaceView({
                   : t("sharesEmpty")}
               </p>
             ) : (
-              filteredShares.map((share) => (
-                <article className="list-card" key={share.id}>
-                  <div>
-                    <strong>{share.url}</strong>
-                    <span>
-                      {share.visitCount}/{share.maxVisits || "∞"} {t("visits")}{" "}
-                      · {share.downloadCount}/{share.maxDownloads || "∞"}{" "}
-                      {t("downloads")}
-                    </span>
-                    <span>
-                      {share.loginRequired
-                        ? t("loginRequired")
-                        : t("anonymous")}{" "}
-                      ·{t("expires")}{" "}
-                      {new Date(share.expiresAt).toLocaleString()}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void run(
-                        () => client.revokeShare(share.id),
-                        "Share revoked",
-                      ).then(refreshAuthed);
-                    }}
-                    disabled={Boolean(share.revokedAt)}
+              filteredShares.map((share) => {
+                const fullShareUrl = resolveShareUrl(share.url);
+                const isRevoked = Boolean(share.revokedAt);
+                return (
+                  <article
+                    className="list-card share-record-card"
+                    key={share.id}
                   >
-                    {t("revoke")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReportDraft({
-                        target: `share:${share.id}`,
-                        reason: reportDraft.reason,
-                      });
-                      void submitReport(`share:${share.id}`);
-                    }}
-                  >
-                    {t("report")}
-                  </button>
-                </article>
-              ))
+                    <div className="share-record-main">
+                      <strong className="mono-url-text">{fullShareUrl}</strong>
+                      <span>
+                        {share.visitCount}/{share.maxVisits || "∞"}{" "}
+                        {t("visits")} / {share.downloadCount}/
+                        {share.maxDownloads || "∞"} {t("downloads")}
+                      </span>
+                      <span>
+                        {share.loginRequired
+                          ? t("loginRequired")
+                          : t("anonymous")}{" "}
+                        / {t("expires")}{" "}
+                        {new Date(share.expiresAt).toLocaleString()}
+                      </span>
+                      {!isRevoked ? (
+                        <ShareDeliveryExtras
+                          locale={locale}
+                          showCopy={false}
+                          url={share.url}
+                        />
+                      ) : null}
+                    </div>
+                    <div className="button-row compact share-record-actions">
+                      <CopyFeedbackButton
+                        copiedLabel={t("copiedShort")}
+                        disabled={isRevoked}
+                        label={t("copyShareLink")}
+                        value={fullShareUrl}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void run(
+                            () => client.revokeShare(share.id),
+                            t("shareRevoked"),
+                          ).then(refreshAuthed);
+                        }}
+                        disabled={isRevoked}
+                      >
+                        {t("revoke")}
+                      </button>
+                      <button
+                        className="ghost-button"
+                        type="button"
+                        onClick={() => {
+                          setReportDraft({
+                            target: `share:${share.id}`,
+                            reason: reportDraft.reason,
+                          });
+                          void submitReport(`share:${share.id}`);
+                        }}
+                      >
+                        {t("report")}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
             )}
           </Panel>
         ) : null}

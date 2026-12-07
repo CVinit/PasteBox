@@ -7,7 +7,10 @@ import {
 } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import type { Locale, ShareDraft } from "../../types";
-import { ShareDeliveryExtras } from "../shared/AppearanceControls";
+import {
+  ShareDeliveryExtras,
+  resolveShareUrl,
+} from "../shared/AppearanceControls";
 import { AttachmentDownloadItem, Panel } from "../shared/Footers";
 
 export function ShareBox({
@@ -30,19 +33,70 @@ export function ShareBox({
   locale: Locale;
 }) {
   const t = copyFor(locale);
+  const sharePath = token ? `/s/${encodeURIComponent(token)}` : "";
+  const fullShareUrl = sharePath ? resolveShareUrl(sharePath) : "";
   return (
     <Panel
       title={t("share")}
       meta={paste ? paste.title || paste.id : t("noPasteSelected")}
     >
-      <div className="form-grid single">
-        <input
-          value={draft.password}
-          onChange={(event) =>
-            onDraft({ ...draft, password: event.target.value })
-          }
-          placeholder={t("password")}
-        />
+      <div className="form-grid single share-box-fields">
+        <label className="share-field-label">
+          <span>{t("password")}</span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={draft.password}
+            onChange={(event) =>
+              onDraft({ ...draft, password: event.target.value })
+            }
+            placeholder={t("password")}
+          />
+        </label>
+        <label className="share-field-label">
+          <span>{t("expires")}</span>
+          <select
+            value={draft.expiresInSeconds}
+            onChange={(event) =>
+              onDraft({
+                ...draft,
+                expiresInSeconds: Number(event.target.value),
+              })
+            }
+          >
+            <option value={24 * 60 * 60}>{t("duration24Hours")}</option>
+            <option value={7 * 24 * 60 * 60}>{t("duration7Days")}</option>
+            <option value={30 * 24 * 60 * 60}>{t("duration30Days")}</option>
+          </select>
+        </label>
+        <div className="share-limits-pair">
+          <label className="share-field-label">
+            <span>
+              {t("maxVisits")} <small>({t("unlimitedZeroHint")})</small>
+            </span>
+            <input
+              value={draft.maxVisits}
+              min={0}
+              type="number"
+              onChange={(event) =>
+                onDraft({ ...draft, maxVisits: Number(event.target.value) })
+              }
+            />
+          </label>
+          <label className="share-field-label">
+            <span>
+              {t("maxDownloads")} <small>({t("unlimitedZeroHint")})</small>
+            </span>
+            <input
+              value={draft.maxDownloads}
+              min={0}
+              type="number"
+              onChange={(event) =>
+                onDraft({ ...draft, maxDownloads: Number(event.target.value) })
+              }
+            />
+          </label>
+        </div>
         <label className="check-row">
           <input
             type="checkbox"
@@ -53,53 +107,37 @@ export function ShareBox({
           />
           {t("loginRequired")}
         </label>
-        <input
-          value={draft.maxVisits}
-          min={0}
-          type="number"
-          onChange={(event) =>
-            onDraft({ ...draft, maxVisits: Number(event.target.value) })
-          }
-          placeholder={t("maxVisits")}
-        />
-        <input
-          value={draft.maxDownloads}
-          min={0}
-          type="number"
-          onChange={(event) =>
-            onDraft({ ...draft, maxDownloads: Number(event.target.value) })
-          }
-          placeholder={t("maxDownloads")}
-        />
-        <select
-          value={draft.expiresInSeconds}
-          onChange={(event) =>
-            onDraft({ ...draft, expiresInSeconds: Number(event.target.value) })
-          }
-        >
-          <option value={24 * 60 * 60}>{t("duration24Hours")}</option>
-          <option value={7 * 24 * 60 * 60}>{t("duration7Days")}</option>
-          <option value={30 * 24 * 60 * 60}>{t("duration30Days")}</option>
-        </select>
       </div>
       <div className="button-row">
-        <button type="button" onClick={onCreate} disabled={!paste}>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={onCreate}
+          disabled={!paste}
+        >
           <Link2 size={16} aria-hidden="true" />
           {t("create")}
         </button>
-        <button type="button" onClick={onOpen} disabled={!token}>
-          {t("open")}
-        </button>
+        {token ? (
+          <button type="button" onClick={onOpen}>
+            {t("open")}
+          </button>
+        ) : null}
       </div>
       {token ? (
-        <>
-          <code>{token}</code>
+        <div className="share-box-result">
+          <input
+            aria-label={t("shareLinkLabel")}
+            className="mono-url-input"
+            readOnly
+            value={fullShareUrl}
+          />
           <ShareDeliveryExtras
             locale={locale}
             title={paste?.title}
-            url={`/s/${encodeURIComponent(token)}`}
+            url={sharePath}
           />
-        </>
+        </div>
       ) : null}
       {access ? (
         <div className="share-preview">

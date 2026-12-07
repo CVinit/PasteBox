@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import {
   ClipboardCopy,
   Clock3,
@@ -49,6 +49,7 @@ export function PasteList({
   renderFooterActions?: (paste: Paste) => ReactNode;
 }) {
   const t = copyFor(locale);
+  const [copiedId, setCopiedId] = React.useState("");
   return (
     <section className="paste-list">
       <div className="section-heading">
@@ -148,14 +149,26 @@ export function PasteList({
                 </span>
               </button>
               <button
-                className="icon-button small"
+                className={`icon-button small${copiedId === paste.id ? " is-copied" : ""}`}
                 type="button"
-                onClick={() => onCopy(paste.text)}
+                onClick={() => {
+                  onCopy(paste.text);
+                  setCopiedId(paste.id);
+                  if (typeof setTimeout === "function") {
+                    setTimeout(() => {
+                      setCopiedId((current) =>
+                        current === paste.id ? "" : current,
+                      );
+                    }, 1800);
+                  }
+                }}
                 aria-label={t("copyText")}
                 title={t("copyText")}
               >
                 <ClipboardCopy size={17} aria-hidden="true" />
-                <span>{t("copyText")}</span>
+                <span>
+                  {copiedId === paste.id ? t("copiedShort") : t("copyText")}
+                </span>
               </button>
               <button
                 className="icon-button small"

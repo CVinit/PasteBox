@@ -115,6 +115,61 @@ export function AppearanceControls({
   );
 }
 
+export function resolveShareUrl(url: string): string {
+  if (!url) return "";
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`;
+  }
+  return url;
+}
+
+export function CopyFeedbackButton({
+  value,
+  label,
+  copiedLabel,
+  className = "",
+  disabled = false,
+  onCopied,
+}: {
+  value: string;
+  label: string;
+  copiedLabel: string;
+  className?: string;
+  disabled?: boolean;
+  onCopied?: (value: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    if (!value || disabled) return;
+    try {
+      await navigator.clipboard?.writeText(value);
+    } catch {
+      // Fallback handled by optional caller callback.
+    }
+    onCopied?.(value);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <button
+      className={`${className}${copied ? " is-copied" : ""}`.trim()}
+      disabled={disabled || !value}
+      onClick={() => void handleCopy()}
+      type="button"
+    >
+      {copied ? (
+        <Check aria-hidden="true" size={15} />
+      ) : (
+        <ClipboardCopy aria-hidden="true" size={15} />
+      )}
+      <span>{copied ? copiedLabel : label}</span>
+    </button>
+  );
+}
+
 export function ShareDeliveryExtras({
   url,
   title,
@@ -133,12 +188,7 @@ export function ShareDeliveryExtras({
   const [copied, setCopied] = useState(false);
 
   if (!url) return null;
-  const fullUrl =
-    url.startsWith("http://") || url.startsWith("https://")
-      ? url
-      : typeof window !== "undefined"
-        ? `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`
-        : url;
+  const fullUrl = resolveShareUrl(url);
 
   async function copyUrl() {
     try {
