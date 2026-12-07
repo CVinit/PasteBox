@@ -45,35 +45,36 @@ export function BillingPanel({
     <Panel title={t("billing")} meta={t("billingStatusTitle")}>
       <section className="notice-card">
         <LifeBuoy size={18} aria-hidden="true" />
-        <div>
+        <div className="notice-card-copy">
           <strong>{t("billingSupport")}</strong>
-          <span>
-            {t("billingSupportBody")}{" "}
-            <a href="/legal/refund">{t("refundPolicy")}</a>{" "}
-            <a href="/support">{t("support")}</a>.
-          </span>
+          <p>{t("billingSupportBody")}</p>
+          <div className="policy-inline-links">
+            <a href="/legal/refund">{t("refundPolicy")}</a>
+            <a href="/support">{t("support")}</a>
+          </div>
         </div>
       </section>
-      <section className="notice-card">
-        <KeyRound size={18} aria-hidden="true" />
-        <div className="form-grid">
+      <section className="settings-section-card billing-redeem-card">
+        <div className="settings-card-head">
+          <KeyRound size={18} aria-hidden="true" />
           <strong>{t("redeemCodeTitle")}</strong>
-          <div className="button-row">
-            <input
-              value={redeemCodeInput}
-              onChange={(event) => onRedeemCodeInput(event.target.value)}
-              placeholder={t("redeemCodePlaceholder")}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <button
-              type="button"
-              onClick={() => onRedeemCode()}
-              disabled={busy || !redeemCodeInput.trim()}
-            >
-              {t("redeemCodeAction")}
-            </button>
-          </div>
+        </div>
+        <div className="billing-redeem-bar">
+          <input
+            value={redeemCodeInput}
+            onChange={(event) => onRedeemCodeInput(event.target.value)}
+            placeholder={t("redeemCodePlaceholder")}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => onRedeemCode()}
+            disabled={busy || !redeemCodeInput.trim()}
+          >
+            {t("redeemCodeAction")}
+          </button>
         </div>
       </section>
       {catalog?.pricingVisible !== false ? (
@@ -86,10 +87,12 @@ export function BillingPanel({
             )
             .map((plan) => (
               <article className="plan-card" key={plan.id}>
-                <strong>{plan.name}</strong>
-                <span>
-                  {plan.activePasteLimit.toLocaleString()} {t("activePastes")}
-                </span>
+                <div className="plan-card-head">
+                  <strong>{plan.name}</strong>
+                  <span className="plan-card-badge">
+                    {plan.activePasteLimit.toLocaleString()} {t("activePastes")}
+                  </span>
+                </div>
                 <dl>
                   <div>
                     <dt>{t("storage")}</dt>

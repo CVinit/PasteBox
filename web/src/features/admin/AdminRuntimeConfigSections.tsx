@@ -79,248 +79,260 @@ export function AdminRuntimeConfigSections({
 }) {
   return (
     <>
-      {adminTab === "guest" || adminTab === "services" ? (
+      {adminTab === "guest" ? (
         <section className="admin-section admin-section--wide">
-          <h3>
-            {adminTab === "guest" ? t("guestUploads") : t("telegramAlerts")}
-          </h3>
-          {adminTab === "guest" ? (
-            <article className="list-card">
-              <strong>{t("guestUploads")}</strong>
-              <div className="form-grid">
-                <label className="check-row">
-                  <input
-                    checked={
-                      adminData.runtimeConfig?.guestUploads.enabled ?? false
-                    }
-                    type="checkbox"
-                    onChange={() => void toggleGuestUploads()}
-                  />
-                  {t("enabled")}
-                </label>
-                <label className="check-row">
-                  <input
-                    checked={
-                      adminData.runtimeConfig?.guestUploads.requireTurnstile ??
-                      false
-                    }
-                    type="checkbox"
-                    onChange={(event) =>
-                      updateRuntimeGuestConfig({
-                        requireTurnstile: event.target.checked,
-                      })
-                    }
-                  />
-                  {t("requireTurnstile")}
-                </label>
-                <AdminTimeField
-                  label={t("retentionSeconds")}
-                  minSeconds={1}
-                  t={t}
-                  unit={adminTimeUnitFor(
-                    "guest.retentionSeconds",
-                    adminData.runtimeConfig?.guestUploads.retentionSeconds ?? 0,
-                  )}
-                  valueSeconds={
-                    adminData.runtimeConfig?.guestUploads.retentionSeconds ?? 0
+          <div className="admin-card-head">
+            <h3>{t("guestUploads")}</h3>
+            <div className="admin-toggle-bar">
+              <label className="admin-toggle-pill">
+                <input
+                  checked={
+                    adminData.runtimeConfig?.guestUploads.enabled ?? false
                   }
-                  onChangeSeconds={(value) =>
-                    updateRuntimeGuestConfig({
-                      retentionSeconds: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminTimeUnit("guest.retentionSeconds", unit)
-                  }
+                  type="checkbox"
+                  onChange={() => void toggleGuestUploads()}
                 />
-                <AdminNumberField
-                  label={t("activePasteLimitShort")}
-                  min={1}
-                  unitLabel={t("unitItems")}
-                  value={
-                    adminData.runtimeConfig?.guestUploads.activePasteLimit ?? 0
+                <span>{t("enabled")}</span>
+              </label>
+              <label className="admin-toggle-pill">
+                <input
+                  checked={
+                    adminData.runtimeConfig?.guestUploads.requireTurnstile ??
+                    false
                   }
-                  onChange={(value) =>
+                  type="checkbox"
+                  onChange={(event) =>
                     updateRuntimeGuestConfig({
-                      activePasteLimit: value,
+                      requireTurnstile: event.target.checked,
                     })
                   }
                 />
-                <AdminSizeField
-                  label={t("activeStorageLimit")}
-                  minBytes={1}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "guest.activeStorageBytes",
-                    adminData.runtimeConfig?.guestUploads.activeStorageBytes ??
-                      0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.guestUploads.activeStorageBytes ??
-                    0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeGuestConfig({
-                      activeStorageBytes: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("guest.activeStorageBytes", unit)
-                  }
-                />
-                <AdminSizeField
-                  label={t("singleTextLimit")}
-                  minBytes={1}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "guest.singleTextBytes",
-                    adminData.runtimeConfig?.guestUploads.singleTextBytes ?? 0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.guestUploads.singleTextBytes ?? 0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeGuestConfig({
-                      singleTextBytes: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("guest.singleTextBytes", unit)
-                  }
-                />
-                <AdminSizeField
-                  label={t("singleFileLimit")}
-                  minBytes={1}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "guest.singleFileBytes",
-                    adminData.runtimeConfig?.guestUploads.singleFileBytes ?? 0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.guestUploads.singleFileBytes ?? 0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeGuestConfig({
-                      singleFileBytes: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("guest.singleFileBytes", unit)
-                  }
-                />
-                <AdminSizeField
-                  label={t("singlePasteLimit")}
-                  minBytes={1}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "guest.singlePasteBytes",
-                    adminData.runtimeConfig?.guestUploads.singlePasteBytes ?? 0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.guestUploads.singlePasteBytes ?? 0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeGuestConfig({
-                      singlePasteBytes: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("guest.singlePasteBytes", unit)
-                  }
-                />
-                <AdminNumberField
-                  label={t("attachmentsPerPaste")}
-                  min={1}
-                  unitLabel={t("unitFiles")}
-                  value={
-                    adminData.runtimeConfig?.guestUploads
-                      .attachmentsPerPasteLimit ?? 0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeGuestConfig({
-                      attachmentsPerPasteLimit: value,
-                    })
-                  }
-                />
-                <AdminSizeField
-                  label={t("dailyUploadLimit")}
-                  minBytes={1}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "guest.dailyUploadBytes",
-                    adminData.runtimeConfig?.guestUploads.dailyUploadBytes ?? 0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.guestUploads.dailyUploadBytes ?? 0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeGuestConfig({
-                      dailyUploadBytes: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("guest.dailyUploadBytes", unit)
-                  }
-                />
-                <AdminSizeField
-                  label={t("dailyShareDownloadLimit")}
-                  minBytes={0}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "guest.dailyShareDownloadBytes",
-                    adminData.runtimeConfig?.guestUploads
-                      .dailyShareDownloadBytes ?? 0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.guestUploads
-                      .dailyShareDownloadBytes ?? 0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeGuestConfig({
-                      dailyShareDownloadBytes: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("guest.dailyShareDownloadBytes", unit)
-                  }
-                />
-              </div>
-            </article>
-          ) : null}
-          {adminTab === "services" ? (
-            <article className="list-card">
+                <span>{t("requireTurnstile")}</span>
+              </label>
+            </div>
+          </div>
+          <div className="form-grid">
+            <AdminTimeField
+              label={t("retentionSeconds")}
+              minSeconds={1}
+              t={t}
+              unit={adminTimeUnitFor(
+                "guest.retentionSeconds",
+                adminData.runtimeConfig?.guestUploads.retentionSeconds ?? 0,
+              )}
+              valueSeconds={
+                adminData.runtimeConfig?.guestUploads.retentionSeconds ?? 0
+              }
+              onChangeSeconds={(value) =>
+                updateRuntimeGuestConfig({
+                  retentionSeconds: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminTimeUnit("guest.retentionSeconds", unit)
+              }
+            />
+            <AdminNumberField
+              label={t("activePasteLimitShort")}
+              min={1}
+              unitLabel={t("unitItems")}
+              value={
+                adminData.runtimeConfig?.guestUploads.activePasteLimit ?? 0
+              }
+              onChange={(value) =>
+                updateRuntimeGuestConfig({
+                  activePasteLimit: value,
+                })
+              }
+            />
+            <AdminSizeField
+              label={t("activeStorageLimit")}
+              minBytes={1}
+              t={t}
+              unit={adminSizeUnitFor(
+                "guest.activeStorageBytes",
+                adminData.runtimeConfig?.guestUploads.activeStorageBytes ?? 0,
+              )}
+              valueBytes={
+                adminData.runtimeConfig?.guestUploads.activeStorageBytes ?? 0
+              }
+              onChangeBytes={(value) =>
+                updateRuntimeGuestConfig({
+                  activeStorageBytes: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminSizeUnit("guest.activeStorageBytes", unit)
+              }
+            />
+            <AdminSizeField
+              label={t("singleTextLimit")}
+              minBytes={1}
+              t={t}
+              unit={adminSizeUnitFor(
+                "guest.singleTextBytes",
+                adminData.runtimeConfig?.guestUploads.singleTextBytes ?? 0,
+              )}
+              valueBytes={
+                adminData.runtimeConfig?.guestUploads.singleTextBytes ?? 0
+              }
+              onChangeBytes={(value) =>
+                updateRuntimeGuestConfig({
+                  singleTextBytes: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminSizeUnit("guest.singleTextBytes", unit)
+              }
+            />
+            <AdminSizeField
+              label={t("singleFileLimit")}
+              minBytes={1}
+              t={t}
+              unit={adminSizeUnitFor(
+                "guest.singleFileBytes",
+                adminData.runtimeConfig?.guestUploads.singleFileBytes ?? 0,
+              )}
+              valueBytes={
+                adminData.runtimeConfig?.guestUploads.singleFileBytes ?? 0
+              }
+              onChangeBytes={(value) =>
+                updateRuntimeGuestConfig({
+                  singleFileBytes: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminSizeUnit("guest.singleFileBytes", unit)
+              }
+            />
+            <AdminSizeField
+              label={t("singlePasteLimit")}
+              minBytes={1}
+              t={t}
+              unit={adminSizeUnitFor(
+                "guest.singlePasteBytes",
+                adminData.runtimeConfig?.guestUploads.singlePasteBytes ?? 0,
+              )}
+              valueBytes={
+                adminData.runtimeConfig?.guestUploads.singlePasteBytes ?? 0
+              }
+              onChangeBytes={(value) =>
+                updateRuntimeGuestConfig({
+                  singlePasteBytes: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminSizeUnit("guest.singlePasteBytes", unit)
+              }
+            />
+            <AdminNumberField
+              label={t("attachmentsPerPaste")}
+              min={1}
+              unitLabel={t("unitFiles")}
+              value={
+                adminData.runtimeConfig?.guestUploads
+                  .attachmentsPerPasteLimit ?? 0
+              }
+              onChange={(value) =>
+                updateRuntimeGuestConfig({
+                  attachmentsPerPasteLimit: value,
+                })
+              }
+            />
+            <AdminSizeField
+              label={t("dailyUploadLimit")}
+              minBytes={1}
+              t={t}
+              unit={adminSizeUnitFor(
+                "guest.dailyUploadBytes",
+                adminData.runtimeConfig?.guestUploads.dailyUploadBytes ?? 0,
+              )}
+              valueBytes={
+                adminData.runtimeConfig?.guestUploads.dailyUploadBytes ?? 0
+              }
+              onChangeBytes={(value) =>
+                updateRuntimeGuestConfig({
+                  dailyUploadBytes: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminSizeUnit("guest.dailyUploadBytes", unit)
+              }
+            />
+            <AdminSizeField
+              label={t("dailyShareDownloadLimit")}
+              minBytes={0}
+              t={t}
+              unit={adminSizeUnitFor(
+                "guest.dailyShareDownloadBytes",
+                adminData.runtimeConfig?.guestUploads.dailyShareDownloadBytes ??
+                  0,
+              )}
+              valueBytes={
+                adminData.runtimeConfig?.guestUploads.dailyShareDownloadBytes ??
+                0
+              }
+              onChangeBytes={(value) =>
+                updateRuntimeGuestConfig({
+                  dailyShareDownloadBytes: value,
+                })
+              }
+              onUnitChange={(unit) =>
+                setAdminSizeUnit("guest.dailyShareDownloadBytes", unit)
+              }
+            />
+          </div>
+          <div className="admin-save-bar">
+            <button
+              className="primary-button"
+              type="button"
+              disabled={busy}
+              onClick={() => void saveRuntimeConfig()}
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              {t("saveRuntimeConfig")}
+            </button>
+            <SaveFeedback result={saveResults[`runtime-${adminTab}`]} />
+          </div>
+        </section>
+      ) : null}
+      {adminTab === "services" ? (
+        <section className="admin-section admin-section--wide">
+          <h3>{t("runtimeConfig")}</h3>
+          <article className="admin-subcard">
+            <div className="admin-card-head">
               <strong>{t("processLogs")}</strong>
-              <div className="form-grid">
-                <label className="field-row">
-                  <span>{t("logLevel")}</span>
-                  <AdminSelect
-                    label={t("logLevel")}
-                    value={adminData.runtimeConfig?.logLevel ?? "info"}
-                    onChange={updateRuntimeLogLevel}
-                    options={logLevelOptions.map((level) => ({
-                      value: level,
-                      label: t(
-                        `logLevel${level.charAt(0).toUpperCase() + level.slice(1)}`,
-                      ),
-                    }))}
-                  />
-                </label>
-              </div>
-            </article>
-          ) : null}
-          {adminTab === "services" ? (
-            <article className="list-card">
+            </div>
+            <div className="admin-single-field">
+              <label className="field-row">
+                <span>{t("logLevel")}</span>
+                <AdminSelect
+                  label={t("logLevel")}
+                  value={adminData.runtimeConfig?.logLevel ?? "info"}
+                  onChange={updateRuntimeLogLevel}
+                  options={logLevelOptions.map((level) => ({
+                    value: level,
+                    label: t(
+                      `logLevel${level.charAt(0).toUpperCase() + level.slice(1)}`,
+                    ),
+                  }))}
+                />
+              </label>
+            </div>
+          </article>
+          <article className="admin-subcard">
+            <div className="admin-card-head">
               <strong>{t("telegramAlerts")}</strong>
-              <div className="form-grid">
-                <label className="check-row">
+              <div className="admin-toggle-bar">
+                <label className="admin-toggle-pill">
                   <input
                     checked={adminData.runtimeConfig?.alerts.enabled ?? false}
                     type="checkbox"
                     onChange={() => void toggleRuntimeAlerts()}
                   />
-                  {t("enabled")}
+                  <span>{t("enabled")}</span>
                 </label>
-                <label className="check-row">
+                <label className="admin-toggle-pill">
                   <input
                     checked={
                       adminData.runtimeConfig?.alerts.telegramEnabled ?? false
@@ -332,9 +344,9 @@ export function AdminRuntimeConfigSections({
                       })
                     }
                   />
-                  {t("telegramDelivery")}
+                  <span>{t("telegramDelivery")}</span>
                 </label>
-                <label className="check-row">
+                <label className="admin-toggle-pill">
                   <input
                     checked={adminData.runtimeConfig?.alerts.silent ?? false}
                     type="checkbox"
@@ -344,196 +356,200 @@ export function AdminRuntimeConfigSections({
                       })
                     }
                   />
-                  {t("silentAlert")}
+                  <span>{t("silentAlert")}</span>
                 </label>
-                <AdminTimeField
-                  label={t("cooldownSeconds")}
-                  minSeconds={1}
-                  t={t}
-                  unit={adminTimeUnitFor(
-                    "alerts.cooldownSeconds",
-                    adminData.runtimeConfig?.alerts.cooldownSeconds ?? 0,
-                  )}
-                  valueSeconds={
-                    adminData.runtimeConfig?.alerts.cooldownSeconds ?? 0
-                  }
-                  onChangeSeconds={(value) =>
-                    updateRuntimeAlertConfig({
-                      cooldownSeconds: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminTimeUnit("alerts.cooldownSeconds", unit)
-                  }
-                />
-                <AdminNumberField
-                  label={t("cpuThreshold")}
-                  min={1}
-                  step={0.1}
-                  unitLabel={t("unitPercent")}
-                  value={
-                    adminData.runtimeConfig?.alerts.cpuPercentThreshold ?? 0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      cpuPercentThreshold: value,
-                    })
-                  }
-                />
-                <AdminNumberField
-                  label={t("memoryThreshold")}
-                  min={1}
-                  step={0.1}
-                  unitLabel={t("unitPercent")}
-                  value={
-                    adminData.runtimeConfig?.alerts.memoryPercentThreshold ?? 0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      memoryPercentThreshold: value,
-                    })
-                  }
-                />
-                <AdminNumberField
-                  label={t("diskThreshold")}
-                  min={1}
-                  step={0.1}
-                  unitLabel={t("unitPercent")}
-                  value={
-                    adminData.runtimeConfig?.alerts.diskPercentThreshold ?? 0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      diskPercentThreshold: value,
-                    })
-                  }
-                />
-                <AdminSizeField
-                  label={t("objectStorageThreshold")}
-                  minBytes={0}
-                  t={t}
-                  unit={adminSizeUnitFor(
-                    "alerts.objectStorageBytesThreshold",
-                    adminData.runtimeConfig?.alerts
-                      .objectStorageBytesThreshold ?? 0,
-                  )}
-                  valueBytes={
-                    adminData.runtimeConfig?.alerts
-                      .objectStorageBytesThreshold ?? 0
-                  }
-                  onChangeBytes={(value) =>
-                    updateRuntimeAlertConfig({
-                      objectStorageBytesThreshold: value,
-                    })
-                  }
-                  onUnitChange={(unit) =>
-                    setAdminSizeUnit("alerts.objectStorageBytesThreshold", unit)
-                  }
-                />
-                <AdminNumberField
-                  label={t("scanFailureThreshold")}
-                  min={0}
-                  unitLabel={t("unitItems")}
-                  value={
-                    adminData.runtimeConfig?.alerts.scanFailureDepthThreshold ??
-                    0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      scanFailureDepthThreshold: value,
-                    })
-                  }
-                />
-                <AdminNumberField
-                  label={t("failedJobThreshold")}
-                  min={0}
-                  unitLabel={t("unitItems")}
-                  value={
-                    adminData.runtimeConfig?.alerts.failedJobDepthThreshold ?? 0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      failedJobDepthThreshold: value,
-                    })
-                  }
-                />
-                <AdminNumberField
-                  label={t("failedMailThreshold")}
-                  min={0}
-                  unitLabel={t("unitItems")}
-                  value={
-                    adminData.runtimeConfig?.alerts.mailFailedDepthThreshold ??
-                    0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      mailFailedDepthThreshold: value,
-                    })
-                  }
-                />
-                <AdminNumberField
-                  label={t("openReportThreshold")}
-                  min={0}
-                  unitLabel={t("unitItems")}
-                  value={
-                    adminData.runtimeConfig?.alerts.reportsOpenThreshold ?? 0
-                  }
-                  onChange={(value) =>
-                    updateRuntimeAlertConfig({
-                      reportsOpenThreshold: value,
-                    })
-                  }
-                />
               </div>
-            </article>
-          ) : null}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void saveRuntimeConfig()}
-          >
-            <ShieldCheck size={16} aria-hidden="true" />
-            {t("saveRuntimeConfig")}
-          </button>
-          <SaveFeedback result={saveResults[`runtime-${adminTab}`]} />
+            </div>
+            <div className="form-grid">
+              <AdminTimeField
+                label={t("cooldownSeconds")}
+                minSeconds={1}
+                t={t}
+                unit={adminTimeUnitFor(
+                  "alerts.cooldownSeconds",
+                  adminData.runtimeConfig?.alerts.cooldownSeconds ?? 0,
+                )}
+                valueSeconds={
+                  adminData.runtimeConfig?.alerts.cooldownSeconds ?? 0
+                }
+                onChangeSeconds={(value) =>
+                  updateRuntimeAlertConfig({
+                    cooldownSeconds: value,
+                  })
+                }
+                onUnitChange={(unit) =>
+                  setAdminTimeUnit("alerts.cooldownSeconds", unit)
+                }
+              />
+              <AdminNumberField
+                label={t("cpuThreshold")}
+                min={1}
+                step={0.1}
+                unitLabel={t("unitPercent")}
+                value={adminData.runtimeConfig?.alerts.cpuPercentThreshold ?? 0}
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    cpuPercentThreshold: value,
+                  })
+                }
+              />
+              <AdminNumberField
+                label={t("memoryThreshold")}
+                min={1}
+                step={0.1}
+                unitLabel={t("unitPercent")}
+                value={
+                  adminData.runtimeConfig?.alerts.memoryPercentThreshold ?? 0
+                }
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    memoryPercentThreshold: value,
+                  })
+                }
+              />
+              <AdminNumberField
+                label={t("diskThreshold")}
+                min={1}
+                step={0.1}
+                unitLabel={t("unitPercent")}
+                value={
+                  adminData.runtimeConfig?.alerts.diskPercentThreshold ?? 0
+                }
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    diskPercentThreshold: value,
+                  })
+                }
+              />
+              <AdminSizeField
+                label={t("objectStorageThreshold")}
+                minBytes={0}
+                t={t}
+                unit={adminSizeUnitFor(
+                  "alerts.objectStorageBytesThreshold",
+                  adminData.runtimeConfig?.alerts.objectStorageBytesThreshold ??
+                    0,
+                )}
+                valueBytes={
+                  adminData.runtimeConfig?.alerts.objectStorageBytesThreshold ??
+                  0
+                }
+                onChangeBytes={(value) =>
+                  updateRuntimeAlertConfig({
+                    objectStorageBytesThreshold: value,
+                  })
+                }
+                onUnitChange={(unit) =>
+                  setAdminSizeUnit("alerts.objectStorageBytesThreshold", unit)
+                }
+              />
+              <AdminNumberField
+                label={t("scanFailureThreshold")}
+                min={0}
+                unitLabel={t("unitItems")}
+                value={
+                  adminData.runtimeConfig?.alerts.scanFailureDepthThreshold ?? 0
+                }
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    scanFailureDepthThreshold: value,
+                  })
+                }
+              />
+              <AdminNumberField
+                label={t("failedJobThreshold")}
+                min={0}
+                unitLabel={t("unitItems")}
+                value={
+                  adminData.runtimeConfig?.alerts.failedJobDepthThreshold ?? 0
+                }
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    failedJobDepthThreshold: value,
+                  })
+                }
+              />
+              <AdminNumberField
+                label={t("failedMailThreshold")}
+                min={0}
+                unitLabel={t("unitItems")}
+                value={
+                  adminData.runtimeConfig?.alerts.mailFailedDepthThreshold ?? 0
+                }
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    mailFailedDepthThreshold: value,
+                  })
+                }
+              />
+              <AdminNumberField
+                label={t("openReportThreshold")}
+                min={0}
+                unitLabel={t("unitItems")}
+                value={
+                  adminData.runtimeConfig?.alerts.reportsOpenThreshold ?? 0
+                }
+                onChange={(value) =>
+                  updateRuntimeAlertConfig({
+                    reportsOpenThreshold: value,
+                  })
+                }
+              />
+            </div>
+          </article>
+          <div className="admin-save-bar">
+            <button
+              className="primary-button"
+              type="button"
+              disabled={busy}
+              onClick={() => void saveRuntimeConfig()}
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              {t("saveRuntimeConfig")}
+            </button>
+            <SaveFeedback result={saveResults[`runtime-${adminTab}`]} />
+          </div>
         </section>
       ) : null}
       {adminTab === "security" ? (
         <section className="admin-section admin-section--wide">
-          <h3>{t("registrationSecurity")}</h3>
-          <article className="list-card">
-            <strong>{t("registrationSecurity")}</strong>
+          <article className="admin-subcard">
+            <div className="admin-card-head">
+              <h3>{t("registrationSecurity")}</h3>
+              <div className="admin-toggle-bar">
+                <label className="admin-toggle-pill">
+                  <input
+                    checked={
+                      adminData.runtimeConfig?.registration
+                        .requireEmailVerification ?? false
+                    }
+                    type="checkbox"
+                    onChange={(event) =>
+                      updateRuntimeRegistrationConfig({
+                        requireEmailVerification: event.target.checked,
+                      })
+                    }
+                  />
+                  <span>{t("requireEmailVerification")}</span>
+                </label>
+                <label className="admin-toggle-pill">
+                  <input
+                    checked={
+                      adminData.runtimeConfig?.registration.requireTurnstile ??
+                      false
+                    }
+                    type="checkbox"
+                    onChange={(event) =>
+                      updateRuntimeRegistrationConfig({
+                        requireTurnstile: event.target.checked,
+                      })
+                    }
+                  />
+                  <span>{t("requireTurnstile")}</span>
+                </label>
+              </div>
+            </div>
             <div className="form-grid">
-              <label className="check-row">
-                <input
-                  checked={
-                    adminData.runtimeConfig?.registration
-                      .requireEmailVerification ?? false
-                  }
-                  type="checkbox"
-                  onChange={(event) =>
-                    updateRuntimeRegistrationConfig({
-                      requireEmailVerification: event.target.checked,
-                    })
-                  }
-                />
-                {t("requireEmailVerification")}
-              </label>
-              <label className="check-row">
-                <input
-                  checked={
-                    adminData.runtimeConfig?.registration.requireTurnstile ??
-                    false
-                  }
-                  type="checkbox"
-                  onChange={(event) =>
-                    updateRuntimeRegistrationConfig({
-                      requireTurnstile: event.target.checked,
-                    })
-                  }
-                />
-                {t("requireTurnstile")}
-              </label>
               <label className="field-row field-row--wide">
                 <span>{t("allowedEmailDomains")}</span>
                 <textarea
@@ -569,21 +585,27 @@ export function AdminRuntimeConfigSections({
               ) : null}
             </div>
           </article>
-          <article className="list-card">
-            <strong>{t("rateLimits")}</strong>
+          <article className="admin-subcard">
+            <div className="admin-card-head">
+              <strong>{t("rateLimits")}</strong>
+              <div className="admin-toggle-bar">
+                <label className="admin-toggle-pill">
+                  <input
+                    checked={
+                      adminData.runtimeConfig?.rateLimits.enabled ?? false
+                    }
+                    type="checkbox"
+                    onChange={(event) =>
+                      updateRuntimeRateLimitConfig({
+                        enabled: event.target.checked,
+                      })
+                    }
+                  />
+                  <span>{t("enabled")}</span>
+                </label>
+              </div>
+            </div>
             <div className="form-grid">
-              <label className="check-row">
-                <input
-                  checked={adminData.runtimeConfig?.rateLimits.enabled ?? false}
-                  type="checkbox"
-                  onChange={(event) =>
-                    updateRuntimeRateLimitConfig({
-                      enabled: event.target.checked,
-                    })
-                  }
-                />
-                {t("enabled")}
-              </label>
               <AdminTimeField
                 label={t("rateLimitWindow")}
                 minSeconds={1}
@@ -712,15 +734,18 @@ export function AdminRuntimeConfigSections({
               />
             </div>
           </article>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void saveRuntimeConfig()}
-          >
-            <ShieldCheck size={16} aria-hidden="true" />
-            {t("saveRuntimeConfig")}
-          </button>
-          <SaveFeedback result={saveResults[`runtime-${adminTab}`]} />
+          <div className="admin-save-bar">
+            <button
+              className="primary-button"
+              type="button"
+              disabled={busy}
+              onClick={() => void saveRuntimeConfig()}
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              {t("saveRuntimeConfig")}
+            </button>
+            <SaveFeedback result={saveResults[`runtime-${adminTab}`]} />
+          </div>
         </section>
       ) : null}
     </>

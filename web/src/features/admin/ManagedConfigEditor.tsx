@@ -113,8 +113,10 @@ export function ManagedConfigEditor({
         />
       </label>
       <div className="managed-config-grid">
-        <article className="list-card" hidden={section !== "site"}>
-          <strong>{t("siteSettings")}</strong>
+        <article className="admin-subcard" hidden={section !== "site"}>
+          <div className="admin-card-head">
+            <strong>{t("siteSettings")}</strong>
+          </div>
           <div className="form-grid">
             <ManagedTextField
               label={t("applicationName")}
@@ -174,8 +176,24 @@ export function ManagedConfigEditor({
           </div>
         </article>
 
-        <article className="list-card" hidden={section !== "storage"}>
-          <strong>{t("objectStorage")}</strong>
+        <article className="admin-subcard" hidden={section !== "storage"}>
+          <div className="admin-card-head">
+            <strong>{t("objectStorage")}</strong>
+            <div className="admin-toggle-bar">
+              <label className="admin-toggle-pill">
+                <input
+                  checked={cfg.s3.usePathStyle}
+                  type="checkbox"
+                  onChange={(event) =>
+                    patch({
+                      s3: { ...cfg.s3, usePathStyle: event.target.checked },
+                    })
+                  }
+                />
+                <span>{t("pathStyle")}</span>
+              </label>
+            </div>
+          </div>
           <div className="form-grid">
             <ManagedTextField
               label={t("endpoint")}
@@ -193,25 +211,15 @@ export function ManagedConfigEditor({
               value={cfg.s3.region}
               onChange={(region) => patch({ s3: { ...cfg.s3, region } })}
             />
-            <label className="check-row">
-              <input
-                checked={cfg.s3.usePathStyle}
-                type="checkbox"
-                onChange={(event) =>
-                  patch({
-                    s3: { ...cfg.s3, usePathStyle: event.target.checked },
-                  })
-                }
-              />
-              {t("pathStyle")}
-            </label>
             {secret(t("accessKey"), "s3AccessKey")}
             {secret(t("secretKey"), "s3SecretKey")}
           </div>
         </article>
 
-        <article className="list-card" hidden={section !== "mail"}>
-          <strong>{t("mailService")}</strong>
+        <article className="admin-subcard" hidden={section !== "mail"}>
+          <div className="admin-card-head">
+            <strong>{t("mailService")}</strong>
+          </div>
           <div className="form-grid">
             <label className="field-row">
               <span>{t("provider")}</span>
@@ -278,8 +286,10 @@ export function ManagedConfigEditor({
           </div>
         </article>
 
-        <article className="list-card" hidden={section !== "auth"}>
-          <strong>{t("oauthAndCaptcha")}</strong>
+        <article className="admin-subcard" hidden={section !== "auth"}>
+          <div className="admin-card-head">
+            <strong>{t("oauthAndCaptcha")}</strong>
+          </div>
           <div className="form-grid">
             <ManagedTextField
               label={`${t("google")} ${t("clientId")}`}
@@ -338,8 +348,10 @@ export function ManagedConfigEditor({
           </div>
         </article>
 
-        <article className="list-card" hidden={section !== "scanner"}>
-          <strong>{t("scannerAndNotifications")}</strong>
+        <article className="admin-subcard" hidden={section !== "scanner"}>
+          <div className="admin-card-head">
+            <strong>{t("scannerAndNotifications")}</strong>
+          </div>
           <div className="form-grid">
             <label className="field-row">
               <span>{t("scannerProvider")}</span>
@@ -400,101 +412,125 @@ export function ManagedConfigEditor({
           </div>
         </article>
 
-        <article className="list-card" hidden={section !== "payments"}>
-          <strong>{t("paymentProviders")}</strong>
-          <div className="form-grid">
-            <label className="check-row">
-              <input
-                checked={cfg.stripeEnabled}
-                type="checkbox"
-                onChange={(event) =>
-                  patch({ stripeEnabled: event.target.checked })
+        <div className="managed-payments-stack" hidden={section !== "payments"}>
+          <article className="admin-subcard">
+            <div className="admin-card-head">
+              <strong>Stripe</strong>
+              <div className="admin-toggle-bar">
+                <label className="admin-toggle-pill">
+                  <input
+                    checked={cfg.stripeEnabled}
+                    type="checkbox"
+                    onChange={(event) =>
+                      patch({ stripeEnabled: event.target.checked })
+                    }
+                  />
+                  <span>{t("enabled")}</span>
+                </label>
+              </div>
+            </div>
+            <div className="form-grid">
+              {secret(`Stripe ${t("secretKey")}`, "stripeSecretKey")}
+              {secret(`Stripe ${t("webhookSecret")}`, "stripeWebhookSecret")}
+              <ManagedTextField
+                label={`Stripe ${t("apiBaseUrl")}`}
+                type="url"
+                value={cfg.stripe.apiBaseUrl ?? ""}
+                onChange={(apiBaseUrl) =>
+                  patch({ stripe: { ...cfg.stripe, apiBaseUrl } })
                 }
               />
-              Stripe
-            </label>
-            {secret(`Stripe ${t("secretKey")}`, "stripeSecretKey")}
-            {secret(`Stripe ${t("webhookSecret")}`, "stripeWebhookSecret")}
-            <ManagedTextField
-              label={`Stripe ${t("apiBaseUrl")}`}
-              type="url"
-              value={cfg.stripe.apiBaseUrl ?? ""}
-              onChange={(apiBaseUrl) =>
-                patch({ stripe: { ...cfg.stripe, apiBaseUrl } })
-              }
-            />
-            <label className="field-row field-row--wide">
-              <span>Stripe {t("checkoutUrl")}</span>
-              <textarea
-                value={cfg.stripe.checkoutUrlTemplate}
-                onChange={(event) =>
-                  patch({
-                    stripe: {
-                      ...cfg.stripe,
-                      checkoutUrlTemplate: event.target.value,
-                    },
-                  })
+              <label className="field-row field-row--wide">
+                <span>Stripe {t("checkoutUrl")}</span>
+                <textarea
+                  value={cfg.stripe.checkoutUrlTemplate}
+                  onChange={(event) =>
+                    patch({
+                      stripe: {
+                        ...cfg.stripe,
+                        checkoutUrlTemplate: event.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            </div>
+          </article>
+          <article className="admin-subcard">
+            <div className="admin-card-head">
+              <strong>Epusdt (USDT)</strong>
+              <div className="admin-toggle-bar">
+                <label className="admin-toggle-pill">
+                  <input
+                    checked={cfg.epusdtEnabled}
+                    type="checkbox"
+                    onChange={(event) =>
+                      patch({ epusdtEnabled: event.target.checked })
+                    }
+                  />
+                  <span>{t("enabled")}</span>
+                </label>
+              </div>
+            </div>
+            <div className="form-grid">
+              <ManagedTextField
+                label={`Epusdt ${t("merchantId")}`}
+                value={cfg.epusdt.pid}
+                onChange={(pid) => patch({ epusdt: { ...cfg.epusdt, pid } })}
+              />
+              {secret(`Epusdt ${t("secretKey")}`, "epusdtSecretKey")}
+              <ManagedTextField
+                label={`Epusdt ${t("apiBaseUrl")}`}
+                type="url"
+                value={cfg.epusdt.apiBaseUrl ?? ""}
+                onChange={(apiBaseUrl) =>
+                  patch({ epusdt: { ...cfg.epusdt, apiBaseUrl } })
                 }
               />
-            </label>
-            <label className="check-row">
-              <input
-                checked={cfg.epusdtEnabled}
-                type="checkbox"
-                onChange={(event) =>
-                  patch({ epusdtEnabled: event.target.checked })
+              <ManagedTextField
+                label={t("paymentAddress")}
+                value={cfg.epusdt.address}
+                onChange={(address) =>
+                  patch({ epusdt: { ...cfg.epusdt, address } })
                 }
               />
-              Epusdt
-            </label>
-            <ManagedTextField
-              label={`Epusdt ${t("merchantId")}`}
-              value={cfg.epusdt.pid}
-              onChange={(pid) => patch({ epusdt: { ...cfg.epusdt, pid } })}
-            />
-            {secret(`Epusdt ${t("secretKey")}`, "epusdtSecretKey")}
-            <ManagedTextField
-              label={`Epusdt ${t("apiBaseUrl")}`}
-              type="url"
-              value={cfg.epusdt.apiBaseUrl ?? ""}
-              onChange={(apiBaseUrl) =>
-                patch({ epusdt: { ...cfg.epusdt, apiBaseUrl } })
-              }
-            />
-            <ManagedTextField
-              label={t("paymentAddress")}
-              value={cfg.epusdt.address}
-              onChange={(address) =>
-                patch({ epusdt: { ...cfg.epusdt, address } })
-              }
-            />
-            <ManagedTextField
-              label={t("chain")}
-              value={cfg.epusdt.chain}
-              onChange={(chain) => patch({ epusdt: { ...cfg.epusdt, chain } })}
-            />
-            <label className="field-row field-row--wide">
-              <span>Epusdt {t("checkoutUrl")}</span>
-              <textarea
-                value={cfg.epusdt.checkoutUrlTemplate}
-                onChange={(event) =>
-                  patch({
-                    epusdt: {
-                      ...cfg.epusdt,
-                      checkoutUrlTemplate: event.target.value,
-                    },
-                  })
+              <ManagedTextField
+                label={t("chain")}
+                value={cfg.epusdt.chain}
+                onChange={(chain) =>
+                  patch({ epusdt: { ...cfg.epusdt, chain } })
                 }
               />
-            </label>
-          </div>
-        </article>
+              <label className="field-row field-row--wide">
+                <span>Epusdt {t("checkoutUrl")}</span>
+                <textarea
+                  value={cfg.epusdt.checkoutUrlTemplate}
+                  onChange={(event) =>
+                    patch({
+                      epusdt: {
+                        ...cfg.epusdt,
+                        checkoutUrlTemplate: event.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            </div>
+          </article>
+        </div>
       </div>
-      <button type="button" onClick={() => onSave(group)} disabled={busy}>
-        <ShieldCheck size={16} aria-hidden="true" />
-        {t("saveApplicationConfig")}
-      </button>
-      <SaveFeedback result={saveResults[`managed-${group.id}`]} />
+      <div className="admin-save-bar">
+        <button
+          className="primary-button"
+          type="button"
+          onClick={() => onSave(group)}
+          disabled={busy}
+        >
+          <ShieldCheck size={16} aria-hidden="true" />
+          {t("saveApplicationConfig")}
+        </button>
+        <SaveFeedback result={saveResults[`managed-${group.id}`]} />
+      </div>
     </section>
   );
 }

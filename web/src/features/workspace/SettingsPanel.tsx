@@ -5,6 +5,7 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  UserCog,
 } from "lucide-react";
 import type { User } from "../../api";
 import { copyFor } from "../../i18n/copy";
@@ -55,154 +56,203 @@ export function SettingsPanel({
         user.deleteScheduledAt ? t("deletionScheduled") : t("accountActive")
       }
     >
-      <section className="notice-card">
-        <FileText size={18} aria-hidden="true" />
-        <div>
-          <strong>{t("accountRights")}</strong>
-          <span>
-            {t("accountRightsBody")}{" "}
-            <a href="/legal/data-export">{t("dataExport")}</a>{" "}
-            <a href="/legal/account-deletion">{t("accountDeletion")}</a>{" "}
-            <a href="/legal/privacy">{t("privacy")}</a>{" "}
-            <a href="/support">{t("supportIntake")}</a>
-          </span>
+      <section className="settings-section-card">
+        <div className="settings-card-head">
+          <UserCog size={18} aria-hidden="true" />
+          <strong>{t("profileSectionTitle")}</strong>
         </div>
-      </section>
-      <section className="notice-card">
-        <ShieldCheck size={18} aria-hidden="true" />
-        <div>
-          <strong>{t("linkedAccounts")}</strong>
-          {linkedOAuthProviders.length > 0 ? (
-            <span>
-              {linkedOAuthProviders
-                .map((provider) =>
-                  provider === "google"
-                    ? t("google")
-                    : provider === "github"
-                      ? t("github")
-                      : provider,
-                )
-                .join(", ")}
-            </span>
-          ) : (
-            <span>{t("noLinkedAccounts")}</span>
-          )}
-          {linkedOAuthProviders.length > 0 ? (
-            <div className="button-row">
-              {linkedOAuthProviders.map((provider) => (
-                <button
-                  key={provider}
-                  type="button"
-                  onClick={() => onUnlinkOAuth(provider)}
-                  disabled={busy}
-                >
-                  {provider === "google"
-                    ? t("unlinkGoogle")
-                    : provider === "github"
-                      ? t("unlinkGithub")
-                      : `${t("revoke")} ${provider}`}
-                </button>
+        <div className="form-grid">
+          <label className="field-row">
+            <span>{t("displayName")}</span>
+            <input
+              value={profileDraft.displayName}
+              onChange={(event) =>
+                onProfileDraft({
+                  ...profileDraft,
+                  displayName: event.target.value,
+                })
+              }
+              placeholder={t("displayName")}
+            />
+          </label>
+          <label className="field-row">
+            <span>{t("switchLanguage")}</span>
+            <select
+              value={profileDraft.language}
+              onChange={(event) =>
+                onProfileDraft({
+                  ...profileDraft,
+                  language: localeFor(event.target.value),
+                })
+              }
+            >
+              {supportedLocales.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {option.label}
+                </option>
               ))}
-            </div>
-          ) : null}
+            </select>
+          </label>
         </div>
-      </section>
-      <div className="form-grid">
-        <input
-          value={profileDraft.displayName}
-          onChange={(event) =>
-            onProfileDraft({
-              ...profileDraft,
-              displayName: event.target.value,
-            })
-          }
-          placeholder={t("displayName")}
-        />
-        <select
-          value={profileDraft.language}
-          onChange={(event) =>
-            onProfileDraft({
-              ...profileDraft,
-              language: localeFor(event.target.value),
-            })
-          }
-        >
-          {supportedLocales.map((option) => (
-            <option value={option.value} key={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={onUpdateProfile} disabled={busy}>
-          {t("saveProfile")}
-        </button>
-      </div>
-      <APITokensCard locale={locale} />
-      <section className="notice-card session-card">
-        <LogOut size={18} aria-hidden="true" />
-        <div>
-          <strong>{t("logoutAllDevices")}</strong>
-          <span>{t("logoutAllDevicesDescription")}</span>
-          <button type="button" onClick={onLogoutAll} disabled={busy}>
-            <LogOut size={16} aria-hidden="true" />
-            {t("logoutAllDevices")}
+        <div className="settings-card-actions">
+          <button
+            className="primary-button"
+            type="button"
+            onClick={onUpdateProfile}
+            disabled={busy}
+          >
+            {t("saveProfile")}
           </button>
         </div>
       </section>
-      <div className="button-row">
-        <button type="button" onClick={onExportData}>
-          <Download size={16} aria-hidden="true" />
-          {t("export")}
+
+      <section className="notice-card notice-card--split">
+        <div className="notice-card-lead">
+          <ShieldCheck size={18} aria-hidden="true" />
+          <div className="notice-card-copy">
+            <strong>{t("linkedAccounts")}</strong>
+            <p>
+              {linkedOAuthProviders.length > 0
+                ? linkedOAuthProviders
+                    .map((provider) =>
+                      provider === "google"
+                        ? t("google")
+                        : provider === "github"
+                          ? t("github")
+                          : provider,
+                    )
+                    .join(", ")
+                : t("noLinkedAccounts")}
+            </p>
+          </div>
+        </div>
+        {linkedOAuthProviders.length > 0 ? (
+          <div className="button-row compact">
+            {linkedOAuthProviders.map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                onClick={() => onUnlinkOAuth(provider)}
+                disabled={busy}
+              >
+                {provider === "google"
+                  ? t("unlinkGoogle")
+                  : provider === "github"
+                    ? t("unlinkGithub")
+                    : `${t("revoke")} ${provider}`}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="notice-card notice-card--split">
+        <div className="notice-card-lead">
+          <LogOut size={18} aria-hidden="true" />
+          <div className="notice-card-copy">
+            <strong>{t("logoutAllDevices")}</strong>
+            <p>{t("logoutAllDevicesDescription")}</p>
+          </div>
+        </div>
+        <button type="button" onClick={onLogoutAll} disabled={busy}>
+          <LogOut size={16} aria-hidden="true" />
+          {t("logoutAllDevices")}
         </button>
-        <button type="button" onClick={onRequestDelete}>
-          <Trash2 size={16} aria-hidden="true" />
-          {t("deleteRequest")}
-        </button>
-        <button
-          type="button"
-          onClick={onCancelDelete}
-          disabled={!user.deleteScheduledAt}
-        >
-          {t("cancelDelete")}
-        </button>
-        <button
-          type="button"
-          onClick={onExecuteDelete}
-          disabled={!user.deleteScheduledAt}
-        >
-          {t("deleteNow")}
-        </button>
-      </div>
-      <div className="form-grid">
-        <input
-          value={reportDraft.target}
-          onChange={(event) =>
-            onReportDraft({
-              ...reportDraft,
-              target: event.target.value,
-            })
-          }
-          placeholder={t("reportTarget")}
-        />
-        <input
-          value={reportDraft.reason}
-          onChange={(event) =>
-            onReportDraft({
-              ...reportDraft,
-              reason: event.target.value,
-            })
-          }
-          placeholder={t("reportReason")}
-        />
-        <button
-          type="button"
-          onClick={() => onSubmitReport()}
-          disabled={!reportDraft.target}
-        >
-          <Send size={16} aria-hidden="true" />
-          {t("report")}
-        </button>
-      </div>
+      </section>
+
+      <APITokensCard locale={locale} />
+
+      <section className="settings-section-card">
+        <div className="settings-card-head">
+          <Send size={18} aria-hidden="true" />
+          <strong>{t("reportSectionTitle")}</strong>
+        </div>
+        <div className="form-grid">
+          <label className="field-row">
+            <span>{t("reportTarget")}</span>
+            <input
+              value={reportDraft.target}
+              onChange={(event) =>
+                onReportDraft({
+                  ...reportDraft,
+                  target: event.target.value,
+                })
+              }
+              placeholder={t("reportTarget")}
+            />
+          </label>
+          <label className="field-row">
+            <span>{t("reportReason")}</span>
+            <input
+              value={reportDraft.reason}
+              onChange={(event) =>
+                onReportDraft({
+                  ...reportDraft,
+                  reason: event.target.value,
+                })
+              }
+              placeholder={t("reportReason")}
+            />
+          </label>
+        </div>
+        <div className="settings-card-actions">
+          <button
+            type="button"
+            onClick={() => onSubmitReport()}
+            disabled={!reportDraft.target}
+          >
+            <Send size={16} aria-hidden="true" />
+            {t("report")}
+          </button>
+        </div>
+      </section>
+
+      <section className="settings-section-card settings-section-card--danger">
+        <div className="settings-card-head">
+          <FileText size={18} aria-hidden="true" />
+          <strong>{t("dangerZoneTitle")}</strong>
+        </div>
+        <div className="notice-card-copy">
+          <p>
+            <strong>{t("accountRights")}:</strong> {t("accountRightsBody")}
+          </p>
+          <div className="policy-inline-links">
+            <a href="/legal/data-export">{t("dataExport")}</a>
+            <a href="/legal/account-deletion">{t("accountDeletion")}</a>
+            <a href="/legal/privacy">{t("privacy")}</a>
+            <a href="/support">{t("supportIntake")}</a>
+          </div>
+        </div>
+        <div className="button-row">
+          <button type="button" onClick={onExportData}>
+            <Download size={16} aria-hidden="true" />
+            {t("export")}
+          </button>
+          <button
+            className="danger-ghost-button"
+            type="button"
+            onClick={onRequestDelete}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+            {t("deleteRequest")}
+          </button>
+          <button
+            type="button"
+            onClick={onCancelDelete}
+            disabled={!user.deleteScheduledAt}
+          >
+            {t("cancelDelete")}
+          </button>
+          <button
+            className="danger-button"
+            type="button"
+            onClick={onExecuteDelete}
+            disabled={!user.deleteScheduledAt}
+          >
+            {t("deleteNow")}
+          </button>
+        </div>
+      </section>
     </Panel>
   );
 }

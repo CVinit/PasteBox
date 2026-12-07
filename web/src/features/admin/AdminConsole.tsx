@@ -1023,16 +1023,20 @@ export function AdminConsole({
             </section>
           ) : null}
           {adminTab === "services" ? (
-            <section className="admin-section admin-section--tiles">
+            <section className="admin-section admin-section--wide">
               <h3>{t("alertHistory")}</h3>
-              <div className="form-grid">
+              <div className="admin-inline-bar">
                 <input
                   aria-label={t("sendTestAlert")}
                   maxLength={240}
                   value={alertTestMessage}
                   onChange={(event) => setAlertTestMessage(event.target.value)}
                 />
-                <button type="button" onClick={() => void sendAdminTestAlert()}>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() => void sendAdminTestAlert()}
+                >
                   <Send size={16} aria-hidden="true" />
                   {t("sendTestAlert")}
                 </button>
@@ -1044,9 +1048,11 @@ export function AdminConsole({
               ) : null}
               {adminData.alerts.slice(0, 5).map((alert) => (
                 <article className="list-card" key={alert.id}>
-                  <strong>{adminStatusLabel(alert.status, t)}</strong>
-                  <span>{runtimeAlertMessage(alert, t)}</span>
-                  {alert.lastError ? <span>{alert.lastError}</span> : null}
+                  <div>
+                    <strong>{adminStatusLabel(alert.status, t)}</strong>
+                    <span>{runtimeAlertMessage(alert, t)}</span>
+                    {alert.lastError ? <span>{alert.lastError}</span> : null}
+                  </div>
                 </article>
               ))}
             </section>

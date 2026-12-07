@@ -143,8 +143,10 @@ export function AdminCatalogSection({
           ? (catalog?.plans ?? [])
               .filter((plan) => plan.id === catalogPlanId)
               .map((plan) => (
-                <article className="list-card" key={plan.id}>
-                  <strong>{plan.id}</strong>
+                <article className="admin-subcard" key={plan.id}>
+                  <div className="admin-card-head">
+                    <strong>{plan.name || plan.id}</strong>
+                  </div>
                   <div className="form-grid">
                     <label className="field-row">
                       <span>{t("title")}</span>
@@ -338,15 +340,18 @@ export function AdminCatalogSection({
                       }
                     />
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void saveAdminCatalog("plans", plan.id)}
-                  >
-                    <ShieldCheck size={16} aria-hidden="true" />
-                    {t("savePlan")}
-                  </button>
-                  <SaveFeedback result={saveResults[`plans-${plan.id}`]} />
+                  <div className="admin-save-bar">
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void saveAdminCatalog("plans", plan.id)}
+                    >
+                      <ShieldCheck size={16} aria-hidden="true" />
+                      {t("savePlan")}
+                    </button>
+                    <SaveFeedback result={saveResults[`plans-${plan.id}`]} />
+                  </div>
                 </article>
               ))
           : null}
@@ -371,15 +376,43 @@ export function AdminCatalogSection({
                   price.id === (catalogPriceId || catalog?.prices[0]?.id),
               )
               .map((price) => (
-                <article className="list-card" key={price.id}>
-                  <strong>
-                    {price.planId} ·{" "}
-                    {price.period === "monthly"
-                      ? t("periodMonthly")
-                      : price.period === "yearly"
-                        ? t("periodYearly")
-                        : price.period}
-                  </strong>
+                <article className="admin-subcard" key={price.id}>
+                  <div className="admin-card-head">
+                    <strong>
+                      {price.planId} /{" "}
+                      {price.period === "monthly"
+                        ? t("periodMonthly")
+                        : price.period === "yearly"
+                          ? t("periodYearly")
+                          : price.period}
+                    </strong>
+                    <div className="admin-toggle-bar">
+                      <label className="admin-toggle-pill">
+                        <input
+                          checked={price.visible}
+                          type="checkbox"
+                          onChange={(event) =>
+                            updateCatalogPrice(price.id, {
+                              visible: event.target.checked,
+                            })
+                          }
+                        />
+                        <span>{t("adminPriceVisible")}</span>
+                      </label>
+                      <label className="admin-toggle-pill">
+                        <input
+                          checked={price.purchaseEnabled}
+                          type="checkbox"
+                          onChange={(event) =>
+                            updateCatalogPrice(price.id, {
+                              purchaseEnabled: event.target.checked,
+                            })
+                          }
+                        />
+                        <span>{t("purchase")}</span>
+                      </label>
+                    </div>
+                  </div>
                   <div className="form-grid">
                     <label className="field-row">
                       <span>{t("period")}</span>
@@ -417,40 +450,19 @@ export function AdminCatalogSection({
                         }
                       />
                     </label>
-                    <label className="check-row">
-                      <input
-                        checked={price.visible}
-                        type="checkbox"
-                        onChange={(event) =>
-                          updateCatalogPrice(price.id, {
-                            visible: event.target.checked,
-                          })
-                        }
-                      />
-                      {t("adminPriceVisible")}
-                    </label>
-                    <label className="check-row">
-                      <input
-                        checked={price.purchaseEnabled}
-                        type="checkbox"
-                        onChange={(event) =>
-                          updateCatalogPrice(price.id, {
-                            purchaseEnabled: event.target.checked,
-                          })
-                        }
-                      />
-                      {t("purchase")}
-                    </label>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void saveAdminCatalog("prices", price.id)}
-                  >
-                    <ShieldCheck size={16} aria-hidden="true" />
-                    {t("savePrice")}
-                  </button>
-                  <SaveFeedback result={saveResults[`prices-${price.id}`]} />
+                  <div className="admin-save-bar">
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void saveAdminCatalog("prices", price.id)}
+                    >
+                      <ShieldCheck size={16} aria-hidden="true" />
+                      {t("savePrice")}
+                    </button>
+                    <SaveFeedback result={saveResults[`prices-${price.id}`]} />
+                  </div>
                 </article>
               ))
           : null}
@@ -459,62 +471,80 @@ export function AdminCatalogSection({
         <section className="admin-section admin-section--wide">
           <h3>{t("redemptionCodes")}</h3>
           <div className="form-grid">
-            <AdminSelect
-              label={t("currentPlan")}
-              value={redemptionDraft.planId}
-              onChange={(planId) =>
-                setRedemptionDraft((previous) => ({
-                  ...previous,
-                  planId,
-                }))
-              }
-              options={(catalog?.plans ?? []).map((plan) => ({
-                value: plan.id,
-                label: plan.name,
-              }))}
-            />
-            <input
-              aria-label={t("durationDays")}
-              min={1}
-              type="number"
-              value={redemptionDraft.durationDays}
-              onChange={(event) =>
-                setRedemptionDraft((previous) => ({
-                  ...previous,
-                  durationDays: Number(event.target.value),
-                }))
-              }
-            />
-            <input
-              aria-label={t("quantity")}
-              min={1}
-              type="number"
-              value={redemptionDraft.quantity}
-              onChange={(event) =>
-                setRedemptionDraft((previous) => ({
-                  ...previous,
-                  quantity: Number(event.target.value),
-                }))
-              }
-            />
-            <input
-              aria-label={t("note")}
-              maxLength={200}
-              placeholder={t("note")}
-              value={redemptionDraft.note}
-              onChange={(event) =>
-                setRedemptionDraft((previous) => ({
-                  ...previous,
-                  note: event.target.value,
-                }))
-              }
-            />
+            <label className="field-row">
+              <span>{t("choosePlan")}</span>
+              <AdminSelect
+                label={t("currentPlan")}
+                value={redemptionDraft.planId}
+                onChange={(planId) =>
+                  setRedemptionDraft((previous) => ({
+                    ...previous,
+                    planId,
+                  }))
+                }
+                options={(catalog?.plans ?? []).map((plan) => ({
+                  value: plan.id,
+                  label: plan.name,
+                }))}
+              />
+            </label>
+            <label className="field-row">
+              <span>{t("durationDays")}</span>
+              <input
+                aria-label={t("durationDays")}
+                min={1}
+                type="number"
+                value={redemptionDraft.durationDays}
+                onChange={(event) =>
+                  setRedemptionDraft((previous) => ({
+                    ...previous,
+                    durationDays: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+            <label className="field-row">
+              <span>{t("quantity")}</span>
+              <input
+                aria-label={t("quantity")}
+                min={1}
+                type="number"
+                value={redemptionDraft.quantity}
+                onChange={(event) =>
+                  setRedemptionDraft((previous) => ({
+                    ...previous,
+                    quantity: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+            <label className="field-row">
+              <span>{t("note")}</span>
+              <input
+                aria-label={t("note")}
+                maxLength={200}
+                placeholder={t("note")}
+                value={redemptionDraft.note}
+                onChange={(event) =>
+                  setRedemptionDraft((previous) => ({
+                    ...previous,
+                    note: event.target.value,
+                  }))
+                }
+              />
+            </label>
           </div>
-          <button type="button" onClick={() => void createRedemptionBatch()}>
-            <Archive size={16} aria-hidden="true" />
-            {t("createRedemptionBatch")}
-          </button>
-          <SaveFeedback result={saveResults["redemption-create"]} />
+          <div className="admin-save-bar">
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => void createRedemptionBatch()}
+            >
+              <Archive size={16} aria-hidden="true" />
+              {t("createRedemptionBatch")}
+            </button>
+            <SaveFeedback result={saveResults["redemption-create"]} />
+          </div>
           {adminData.redemptionBatches.slice(0, 5).map((batch) => (
             <article className="list-card" key={batch.id}>
               <div>

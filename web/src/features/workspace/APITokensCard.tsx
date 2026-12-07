@@ -83,12 +83,16 @@ export function APITokensCard({ locale }: { locale: Locale }) {
       : "https://pastebox.example";
 
   return (
-    <section className="notice-card api-tokens-card">
-      <KeyRound aria-hidden="true" size={18} />
+    <section className="settings-section-card api-tokens-card">
+      <div className="settings-card-head">
+        <KeyRound aria-hidden="true" size={18} />
+        <div className="notice-card-copy">
+          <strong>{t("apiTokensTitle")}</strong>
+          <p>{t("apiTokensSubtitle")}</p>
+        </div>
+      </div>
       <div className="api-tokens-body">
-        <strong>{t("apiTokensTitle")}</strong>
-        <span>{t("apiTokensSubtitle")}</span>
-        <div className="form-grid">
+        <div className="api-token-create-bar">
           <input
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
@@ -117,6 +121,7 @@ export function APITokensCard({ locale }: { locale: Locale }) {
             <option value={0}>365d / ∞</option>
           </select>
           <button
+            className="primary-button"
             disabled={busy || !name.trim()}
             onClick={() => void handleCreate()}
             type="button"
