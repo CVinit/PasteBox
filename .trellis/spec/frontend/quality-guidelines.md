@@ -939,10 +939,15 @@ Browser checks still cover geometry, focus and actions; SSR is not browser proof
   and handlers (`onUnlock`, `onLogin`, `onPasswordChange`) in `web/src/App.tsx`.
 - API fields: `ProviderStatus.scanner` and `RuntimePanel.worker` (`WorkerStatus`)
   in `web/src/api.ts`.
-- Visual tokens: Relume Editorial Studio light palette in `web/src/styles.css`
-  (`--bg: #f1efea`, `--panel: #ffffff`, `--ink: #161616`, `--primary: #161616`,
-  `--accent`/`--brand-teal: #6248ff`, warm-stone recessed inputs `--field-bg: #f4f2ee`,
-  and restrained coral-to-violet gradient `--relume-gradient` on brand rim and Pro tier).
+- Visual tokens: Swiss Instrument light & dark palette in `web/src/styles.css`
+  (`--bg: #f4f6f8`, `--panel: #ffffff`, `--ink: #111417`, `--primary: #111417`,
+  `--accent`/`--brand-teal: #0f766e`, slate-well recessed inputs `--field-bg: #eef1f4`,
+  and dark mode `--bg: #0e1114`, `--panel: #161a1e`, `--field-bg: #101317`,
+  `--accent`/`--brand-teal: #2dd4bf`, with zero decorative coral-violet gradients).
+- Mobile header & inline select guard: keep `width: auto` on `.locale-switcher select`
+  (overriding global `select { width: 100% }`), `white-space: nowrap` on `.landing-actions`
+  controls, and `flex-wrap: wrap` on `.public-share-header` and mobile `.landing-nav`
+  so `375px` viewports never clip locale labels or overlap brand marks.
 - CSS specificity guard: keep `.list-card > div:not(.form-grid):not(.button-row)` scoped
   so admin `.form-grid` containers retain multi-column CSS Grid layout, and keep
   `.admin-search input:not([type="checkbox"]):not([type="radio"]):not([type="file"])`

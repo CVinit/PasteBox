@@ -36,7 +36,8 @@ PasteBox uses functional React 19 components written in strict TypeScript (`web/
 ## Styling Patterns
 
 - Styles live in `web/src/styles.css` using CSS custom properties (`--surface-card`, `--field-bg`, `--field-border`, `--brand-teal`) and CSS `@media` / `@container` queries (`@container admin (max-width: 900px)`, `@container admin-unit (max-width: 210px)`).
-- Relume Warm Dark Mode (`light` / `dark` / `system`) is applied via `document.documentElement.dataset.theme` (`:root[data-theme="dark"]`). Keep dark-mode overrides scoped to `:root[data-theme="dark"]` variables and `[data-theme="dark"] ...` selectors so light-mode component rules and recessed form field boundaries (`--field-bg`, `--field-border`) stay intact.
+- Swiss Instrument Dark Mode (`light` / `dark` / `system`) is applied via `document.documentElement.dataset.theme` (`:root[data-theme="dark"]`). Keep dark-mode overrides scoped to `:root[data-theme="dark"]` variables and `[data-theme="dark"] ...` selectors so light-mode component rules and recessed form field boundaries (`--field-bg: #eef1f4` light / `#101317` dark, `--field-border`) stay intact.
+- Keep `SendSettingsFields` collapsed to its live summary bar (`aria-expanded="false"`) by default across both `GuestWorkbench` and `WorkspaceView` so primary send/save actions remain above the fold while still exposing active expiry, claim slot count, and security flags at a glance.
 - Zero-dependency rich previews (`RichContentView`, `QrCodeSvg`) must render pure React/SVG nodes and never inject untrusted HTML via `dangerouslySetInnerHTML`.
 - Use semantic class names for layout spans (e.g., `.admin-section--wide`, `.admin-section--tiles`, `.content-grid--list-only`); never rely on `:nth-child(...)` for structural grid spans.
 
