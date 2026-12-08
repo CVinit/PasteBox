@@ -499,7 +499,7 @@ export const baseCopy: Record<"en" | "zh-CN", Record<string, string>> = {
     newPassword: "设置新密码",
     backToLogin: "返回登录",
     updatePassword: "确认修改密码",
-    inbox: "收件箱",
+    inbox: "工作台",
     sends: "发送记录",
     shares: "外链管理",
     billing: "套餐会员",

@@ -37,7 +37,7 @@ export const copy: Record<Locale, Record<string, string>> = {
     newPassword: "設定新密碼",
     backToLogin: "返回登入",
     updatePassword: "確認變更密碼",
-    inbox: "收件匣",
+    inbox: "工作台",
     sends: "傳送紀錄",
     shares: "分享連結",
     billing: "方案與帳單",
