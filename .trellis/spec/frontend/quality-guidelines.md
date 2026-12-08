@@ -511,9 +511,17 @@ return scan.canDownload ? (
   renders a safe label instead of crashing.
 - Status helpers such as `orderStatusDetail` and `attachmentScanDetail` must
   localize known statuses and safely describe unknown provider/scanner strings.
-- Chinese UI chrome should avoid generic English domain words like `paste` when
-  a natural Simplified/Traditional Chinese term is available. Keep product
-  names such as `PasteBox` unchanged.
+- Chinese UI copy (`zh-CN` and `zh-TW`) must read as native, concise utility
+  language rather than literal word-for-word calques of English strings (avoid
+  translation-ese such as `创建安全投放`, `领取这份传输`, `传输上下文`, `价格分`,
+  `支持入口`, `已抑制`, or `阻止到重试通过为止`). Keep product names such as
+  `PasteBox` unchanged, and write idiomatic Hong Kong/Taiwan terminology in
+  `zh-TW` (`copy.ts`, `AdminManagement.tsx`, `legalPages.ts`) with full key
+  coverage so `...baseCopy["zh-CN"]` never leaks Simplified Chinese characters.
+- Public legal, support, and status pages (`publicPageForPath(pathname, locale)`
+  in `web/src/features/legal/legalPages.ts`) must serve localized `zh-CN` and
+  `zh-TW` documents when those locales are active while retaining the canonical
+  English `publicPages` export for `en`/`es` and `scripts/check-web-launch-surfaces.mjs`.
 - Public footer/legal links must render as an explicit navigation list with
   stable alignment instead of relying on arbitrary flex wrapping.
 - Admin numeric configuration fields that store bytes or seconds must expose a
