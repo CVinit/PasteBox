@@ -1248,3 +1248,38 @@ Redesigned PasteBox web UI with Swiss Instrument palette, progressive send setti
 ### Next Steps
 
 - None - task complete
+
+
+## Session 36: Rewrite Chinese UI Copy and Localize Legal and Support Pages
+
+**Date**: 2026-12-08
+**Task**: Rewrite Chinese UI Copy and Localize Legal and Support Pages
+**Branch**: `main`
+
+### Summary
+
+Rewrote Simplified and Traditional Chinese UI copy across PasteBox to eliminate literal translation phrasing, renamed inbox to workspace with neutral content-type tabs, and localized all 12 legal, support, and status pages.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f2f365c` | (see git log) |
+| `d0f4705` | (see git log) |
+| `f6d19ff` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

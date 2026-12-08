@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 35
-- **Last Active**: 2026-12-07
+- **Total Sessions**: 36
+- **Last Active**: 2026-12-08
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1250 | Active |
+| `journal-1.md` | ~1285 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 36 | 2026-12-08 | Rewrite Chinese UI Copy and Localize Legal and Support Pages | `f2f365c`, `d0f4705`, `f6d19ff` | `main` |
 | 35 | 2026-12-07 | Web UX & UI Swiss Instrument Redesign across Public, Workspace, and Admin | `eb00df9`, `0bbb280`, `7cdf5ef`, `f52c920` | `main` |
 | 34 | 2026-12-06 | Phase 4: 核心产品体验跃升与商业生态扩展 | `52e397b`, `8dc7ee8`, `da8209c` | `main` |
 | 33 | 2026-12-06 | Phase 3: 前后端模块化重构与测试体系现代化 | `633e28b`, `639cdd8`, `1bab135` | `main` |
