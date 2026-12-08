@@ -427,7 +427,21 @@ test("modular screens render localized markup and decouple adminCopy from public
   const LandingPage = load("./features/landing/LandingPage").default;
   const AdminConsole = load("./features/admin/AdminConsole").default;
 
-  const supportHtml = renderToStaticMarkup(
+  const supportEnHtml = renderToStaticMarkup(
+    React.createElement(PublicPageRoute, {
+      pathname: "/support",
+      contacts: {
+        supportEmail: "help@pastebox.example",
+        abuseEmail: "abuse@pastebox.example",
+      },
+      locale: "en",
+    }),
+  );
+  assert.ok(supportEnHtml.includes("Support Contact"));
+  assert.ok(supportEnHtml.includes("mailto:help@pastebox.example"));
+  assert.ok(supportEnHtml.includes("mailto:abuse@pastebox.example"));
+
+  const supportZhHtml = renderToStaticMarkup(
     React.createElement(PublicPageRoute, {
       pathname: "/support",
       contacts: {
@@ -437,9 +451,21 @@ test("modular screens render localized markup and decouple adminCopy from public
       locale: "zh-CN",
     }),
   );
-  assert.ok(supportHtml.includes("Support Contact"));
-  assert.ok(supportHtml.includes("mailto:help@pastebox.example"));
-  assert.ok(supportHtml.includes("mailto:abuse@pastebox.example"));
+  assert.ok(supportZhHtml.includes("联系支持"));
+  assert.ok(supportZhHtml.includes("mailto:help@pastebox.example"));
+  assert.ok(supportZhHtml.includes("mailto:abuse@pastebox.example"));
+
+  const supportTwHtml = renderToStaticMarkup(
+    React.createElement(PublicPageRoute, {
+      pathname: "/support",
+      contacts: {
+        supportEmail: "help@pastebox.example",
+        abuseEmail: "abuse@pastebox.example",
+      },
+      locale: "zh-TW",
+    }),
+  );
+  assert.ok(supportTwHtml.includes("聯絡支援"));
 
   const missingHtml = renderToStaticMarkup(
     React.createElement(PublicPageRoute, {

@@ -152,7 +152,7 @@ export default function PublicPageRoute({
   theme?: ThemeMode;
   onThemeChange?: (mode: ThemeMode) => void;
 }) {
-  const page = publicPageForPath(pathname);
+  const page = publicPageForPath(pathname, locale);
   if (!page) return null;
   return (
     <PublicPageScreen

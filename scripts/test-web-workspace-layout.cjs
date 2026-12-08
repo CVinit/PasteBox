@@ -808,7 +808,7 @@ test("public share screen auto-opens passwordless shares, hides raw token input,
     }),
   );
   assert.ok(passwordHtml.includes('type="password"'));
-  assert.ok(passwordHtml.includes("此分享受密码保护"));
+  assert.ok(passwordHtml.includes("请输入提取密码"));
   assert.ok(!passwordHtml.includes('role="alert"'));
 });
 

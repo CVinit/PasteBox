@@ -3979,10 +3979,9 @@ a.attachment-link:hover {
 
 .api-token-create-bar {
   display: grid;
-  grid-template-columns: minmax(200px, 1.8fr) minmax(150px, 1fr) minmax(
-      130px,
-      0.85fr
-    ) auto;
+  grid-template-columns:
+    minmax(200px, 1.8fr) minmax(150px, 1fr) minmax(130px, 0.85fr)
+    auto;
   gap: 10px;
   align-items: center;
 }
