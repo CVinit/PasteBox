@@ -52,6 +52,7 @@ type Service struct {
 	objects                 map[string][]byte
 	objectRefs              map[string]int
 	dailyMetrics            DailyMetricStore
+	seoTraffic              SEOTrafficStore
 	sharesByID              map[string]*Share
 	shareIDByToken          map[string]string
 	shareIDByPickupCode     map[string]string
@@ -150,6 +151,7 @@ func NewWithStorage(ctx context.Context, cfg config.Config, stores Stores) (*Ser
 		objects:               map[string][]byte{},
 		objectRefs:            map[string]int{},
 		dailyMetrics:          newMemoryDailyMetricStore(),
+		seoTraffic:            newMemorySEOTrafficStore(),
 		sharesByID:            map[string]*Share{},
 		shareIDByToken:        map[string]string{},
 		shareIDByPickupCode:   map[string]string{},
@@ -176,6 +178,9 @@ func NewWithStorage(ctx context.Context, cfg config.Config, stores Stores) (*Ser
 	}
 	if stores.DailyMetrics != nil {
 		svc.dailyMetrics = stores.DailyMetrics
+	}
+	if stores.SEOTraffic != nil {
+		svc.seoTraffic = stores.SEOTraffic
 	}
 	if err := svc.loadRuntimeConfig(ctx); err != nil {
 		return nil, err
@@ -216,6 +221,7 @@ type Stores struct {
 	Objects              ObjectStore
 	Operational          OperationalStores
 	DailyMetrics         DailyMetricStore
+	SEOTraffic           SEOTrafficStore
 	Catalog              CatalogStore
 	AuditLogs            AuditLogStore
 	RuntimeConfigs       RuntimeConfigStore

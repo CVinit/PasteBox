@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   ClipboardCopy,
   FileText,
@@ -13,6 +13,7 @@ import {
   AppearanceControls,
   type ThemeMode,
 } from "../shared/AppearanceControls";
+import { localizedPublicPath, splitLocalizedPath } from "../shared/routing";
 import { publicLinks, publicPageForPath } from "./legalPages";
 
 function capitalizeFirst(value: string): string {
@@ -32,10 +33,15 @@ export function PublicPageScreen({
   headerControls?: ReactNode;
 }) {
   const t = copyFor(locale);
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.title = `${page.title} — PasteBox`;
+    }
+  }, [page.title]);
   return (
     <main className="public-page">
       <header className="public-hero">
-        <div className="brand-mark">
+        <a className="brand-mark" href={localizedPublicPath("/", locale)}>
           <div className="brand-icon">
             <Scale size={22} aria-hidden="true" />
           </div>
@@ -43,7 +49,7 @@ export function PublicPageScreen({
             <strong>PasteBox</strong>
             <span>{page.eyebrow}</span>
           </div>
-        </div>
+        </a>
         <div className="public-hero-copy">
           <span className="eyebrow">{page.eyebrow}</span>
           <h1>{page.title}</h1>
@@ -55,7 +61,10 @@ export function PublicPageScreen({
             <ClipboardCopy size={16} aria-hidden="true" />
             {t("openApp")}
           </a>
-          <a className="ghost-button" href="/support">
+          <a
+            className="ghost-button"
+            href={localizedPublicPath("/support", locale)}
+          >
             <LifeBuoy size={16} aria-hidden="true" />
             {t("support")}
           </a>
@@ -66,13 +75,16 @@ export function PublicPageScreen({
         <aside className="public-sidebar" aria-label={t("legalNavigation")}>
           <strong>{t("launchDocuments")}</strong>
           <nav>
-            <a className={page.path === "/legal" ? "active" : ""} href="/legal">
+            <a
+              className={page.path === "/legal" ? "active" : ""}
+              href={localizedPublicPath("/legal", locale)}
+            >
               {t("legalHub")}
             </a>
             {publicLinks.map((link) => (
               <a
                 className={page.path === link.href ? "active" : ""}
-                href={link.href}
+                href={localizedPublicPath(link.href, locale)}
                 key={link.href}
               >
                 {capitalizeFirst(t(link.labelKey))}
@@ -152,7 +164,8 @@ export default function PublicPageRoute({
   theme?: ThemeMode;
   onThemeChange?: (mode: ThemeMode) => void;
 }) {
-  const page = publicPageForPath(pathname, locale);
+  const { basePath } = splitLocalizedPath(pathname);
+  const page = publicPageForPath(basePath, locale);
   if (!page) return null;
   return (
     <PublicPageScreen

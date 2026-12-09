@@ -21,6 +21,19 @@ func (s *Server) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
+func (s *Server) adminSEOTraffic(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	s.flushSEOTraffic(r.Context())
+	summary, err := s.app.AdminSEOTrafficWithContext(r.Context(), user.ID, seoIndexedURLCount())
+	if s.handleErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
 func (s *Server) adminRuntimeConfig(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireUser(w, r)
 	if !ok {

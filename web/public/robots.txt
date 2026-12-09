@@ -1,10 +1,23 @@
 User-agent: *
 Allow: /
-Allow: /login
-Allow: /register
+Allow: /zh-cn
+Allow: /zh-tw
+Allow: /es
+Allow: /send-files
+Allow: /pickup
+Allow: /clipboard
+Allow: /image-share
+Allow: /burn-after-reading
+Allow: /cli
 Allow: /legal
 Allow: /support
 Allow: /status
+Allow: /og-image.png
+Allow: /llms.txt
 Disallow: /s/
 Disallow: /app
 Disallow: /api/
+Disallow: /email-verification
+Disallow: /password-reset
+
+Sitemap: https://www.pastebox.org/sitemap.xml

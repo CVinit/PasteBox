@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   CreditCard,
   Files,
+  Globe,
   Layers,
   LayoutDashboard,
   ListTodo,
@@ -62,6 +63,7 @@ import { Panel } from "../shared/Footers";
 import { AdminCatalogSection } from "./AdminCatalogSection";
 import { AdminQueuesSection } from "./AdminQueuesSection";
 import { AdminRuntimeConfigSections } from "./AdminRuntimeConfigSections";
+import { AdminSEOSection } from "./AdminSEOSection";
 import { ManagedConfigEditor, managedGroups } from "./ManagedConfigEditor";
 import { fetchAdminTabSlice } from "./adminDataLoader";
 import {
@@ -82,6 +84,7 @@ import {
 
 const ADMIN_TAB_ICONS: Record<AdminTab, typeof LayoutDashboard> = {
   overview: LayoutDashboard,
+  seo: Globe,
   users: Users,
   files: Files,
   shares: Share2,
@@ -757,6 +760,33 @@ export function AdminConsole({
                 ))}
               </div>
             </>
+          ) : null}
+          {adminTab === "seo" ? (
+            <AdminSEOSection
+              summary={adminData.seoTraffic}
+              managedView={adminData.managedConfig}
+              busy={busy}
+              saveResult={saveResults["managed-seo"]}
+              t={t}
+              onRefresh={() => void refreshActiveTab(true)}
+              onChangeManaged={(nextConfig) =>
+                setAdminData((previous) =>
+                  previous.managedConfig
+                    ? {
+                        ...previous,
+                        managedConfig: {
+                          ...previous.managedConfig,
+                          config: nextConfig,
+                        },
+                      }
+                    : previous,
+                )
+              }
+              onSaveSEO={() => {
+                const seoGroup = managedGroups.find((g) => g.id === "seo");
+                if (seoGroup) void saveManagedConfig(seoGroup);
+              }}
+            />
           ) : null}
           {adminTab === "orders" ? (
             <div className="button-row admin-command-row">

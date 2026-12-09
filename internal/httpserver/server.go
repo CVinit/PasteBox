@@ -80,6 +80,10 @@ type Server struct {
 	cachedReadiness      []ReadinessComponent
 	cachedReadinessUntil time.Time
 	readinessCacheTTL    time.Duration
+	seoTrafficMu         sync.Mutex
+	seoTrafficFlushMu    sync.Mutex
+	seoTrafficPending    []app.SEOTrafficEvent
+	seoTrafficWake       chan struct{}
 }
 
 // ServeHTTP makes the built routes the server's own handler.
@@ -95,6 +99,7 @@ func (s *Server) ShutdownStatusStreams() {
 	s.streamShutdownOnce.Do(func() {
 		close(s.streamShutdown)
 	})
+	s.flushSEOTraffic(context.Background())
 }
 
 func New(cfg config.Config, logger *slog.Logger) *Server {
@@ -135,8 +140,10 @@ func NewWithServiceAndReadiness(cfg config.Config, logger *slog.Logger, service 
 		statusSyncInterval: DefaultStatusSyncInterval,
 		streamShutdown:     make(chan struct{}),
 		readinessCacheTTL:  3 * time.Second,
+		seoTrafficWake:     make(chan struct{}, 1),
 	}
 	service.AddStatusNotifier(server.NotifyStatusScopes)
+	server.startSEOTrafficWorker()
 	server.router = server.routes()
 	return server
 }
@@ -317,6 +324,7 @@ func (s *Server) routes() http.Handler {
 
 		r.Route("/admin", func(r chi.Router) {
 			r.Get("/dashboard", s.adminDashboard)
+			r.Get("/seo-traffic", s.adminSEOTraffic)
 			r.Get("/runtime-config", s.adminRuntimeConfig)
 			r.Patch("/runtime-config", s.adminUpdateRuntimeConfig)
 			r.Get("/managed-config", s.adminManagedConfig)
@@ -364,6 +372,35 @@ func (s *Server) staticFallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		switch r.URL.Path {
+		case "/robots.txt":
+			s.serveRobotsTxt(w, r)
+			return
+		case "/sitemap.xml":
+			s.serveSitemapXML(w, r)
+			return
+		case "/llms.txt":
+			s.serveLLMsTxt(w, r)
+			return
+		case "/og-image.png":
+			s.serveOGImagePNG(w, r)
+			return
+		case "/seo-analytics.js":
+			s.serveAnalyticsBootstrapJS(w, r)
+			return
+		}
+		if key := strings.TrimSpace(s.currentConfig().SEO.IndexNowKey); key != "" && r.URL.Path == "/"+key+".txt" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			w.WriteHeader(http.StatusOK)
+			if r.Method != http.MethodHead {
+				_, _ = w.Write([]byte(key))
+			}
+			return
+		}
+	}
+
 	sub, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "static_unavailable"})
@@ -371,34 +408,56 @@ func (s *Server) staticFallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filePath := strings.TrimPrefix(r.URL.Path, "/")
-	if filePath == "" {
-		filePath = "index.html"
-	}
-	if info, err := fs.Stat(sub, filePath); err == nil && !info.IsDir() {
-		if strings.HasPrefix(filePath, "assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else if filePath == "index.html" {
-			w.Header().Set("Cache-Control", "no-cache")
-		} else {
-			w.Header().Set("Cache-Control", "public, max-age=3600")
+	if filePath != "" && filePath != "index.html" {
+		if info, err := fs.Stat(sub, filePath); err == nil && !info.IsDir() {
+			if strings.HasPrefix(filePath, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "public, max-age=3600")
+			}
+			http.FileServer(http.FS(sub)).ServeHTTP(w, r)
+			return
 		}
-		http.FileServer(http.FS(sub)).ServeHTTP(w, r)
-		return
+		if strings.Contains(filePath, ".") {
+			http.NotFound(w, r)
+			return
+		}
 	}
-	if strings.Contains(filePath, ".") {
-		http.NotFound(w, r)
+
+	classified := classifyFrontendPath(r.URL.Path)
+	if classified.Kind == routeRedirect301 && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		target := classified.RedirectTarget
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
 		return
 	}
 
-	index, err := fs.ReadFile(sub, "index.html")
+	rawIndex, err := fs.ReadFile(sub, "index.html")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "static_unavailable"})
 		return
 	}
+
+	statusCode := http.StatusOK
+	switch classified.Kind {
+	case routeIndexable:
+		s.maybeRecordIndexablePageview(r, classified.CanonicalPath)
+	case routePrivateSPA:
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
+	default:
+		statusCode = http.StatusNotFound
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	}
+
+	rendered := s.renderFrontendHTML(rawIndex, classified)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(index)
+	w.WriteHeader(statusCode)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(rendered)
+	}
 }
 
 func (s *Server) decode(w http.ResponseWriter, r *http.Request, target any) bool {

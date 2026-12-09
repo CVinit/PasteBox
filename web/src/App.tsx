@@ -37,11 +37,16 @@ import {
   authLinkFromLocation,
   authModeForPath,
   clearAuthLinkTokenFromLocation,
+  isKnownFrontendPath,
   isPublicPagePath,
+  isScenarioPath,
   isWorkspacePath,
+  localizedPublicPath,
   moveToWorkspacePath,
   normalizedPathname,
+  scenarioFromPath,
   shareTokenFromPath,
+  splitLocalizedPath,
   workspacePathForView,
   workspaceViewFromPath,
 } from "./features/shared/routing";
@@ -100,6 +105,7 @@ const PublicShareScreen = lazy(
 );
 const AuthScreen = lazy(() => import("./features/auth/AuthScreen"));
 const LandingPage = lazy(() => import("./features/landing/LandingPage"));
+const NotFoundPage = lazy(() => import("./features/landing/NotFoundPage"));
 const WorkspaceView = lazy(() => import("./features/workspace/WorkspaceView"));
 
 function App() {
@@ -237,15 +243,55 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [supportContacts, setSupportContacts] =
     useState<SupportContacts | null>(null);
-  const locale = useMemo(
-    () => localeFor(user?.language ?? guestLocale ?? browserLocale),
-    [guestLocale, user?.language],
+  const { localeFromPath, basePath: currentBasePath } = useMemo(
+    () => splitLocalizedPath(currentPath),
+    [currentPath],
   );
+  const locale = useMemo(() => {
+    if (localeFromPath) return localeFromPath;
+    if (
+      (isScenarioPath(currentPath) || isPublicPagePath(currentPath)) &&
+      currentBasePath !== "/" &&
+      !guestLocale
+    ) {
+      return "en";
+    }
+    return localeFor(user?.language ?? guestLocale ?? browserLocale);
+  }, [
+    currentBasePath,
+    currentPath,
+    guestLocale,
+    localeFromPath,
+    user?.language,
+  ]);
   const t = useMemo(() => copyFor(locale), [locale]);
   const transferLabels = useMemo(() => transferCopyFor(locale), [locale]);
-  const handleLocaleChange = useCallback((nextLocale: Locale) => {
-    savePreferredLocale(nextLocale);
-    setGuestLocale(nextLocale);
+  const handleLocaleChange = useCallback(
+    (nextLocale: Locale) => {
+      savePreferredLocale(nextLocale);
+      setGuestLocale(nextLocale);
+      if (
+        isScenarioPath(currentPath) ||
+        isPublicPagePath(currentPath) ||
+        authModeForPath(currentPath) !== null
+      ) {
+        const nextPath = localizedPublicPath(currentPath, nextLocale);
+        if (nextPath !== currentPath && typeof window !== "undefined") {
+          window.history.pushState(null, "", nextPath);
+          setCurrentPath(nextPath);
+        }
+      }
+    },
+    [currentPath],
+  );
+  const handlePublicNavigate = useCallback((nextHref: string) => {
+    if (typeof window === "undefined") return;
+    const nextPath = normalizedPathname(nextHref);
+    window.history.pushState(null, "", nextPath);
+    setCurrentPath(nextPath);
+    if (typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }, []);
   const handleThemeChange = useCallback((nextTheme: ThemeMode) => {
     saveThemeMode(nextTheme);
@@ -291,6 +337,8 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [shareAccess, publicSharePassword]);
 
+  const scenarioRoute = scenarioFromPath(currentPath);
+  const knownFrontendRoute = isKnownFrontendPath(currentPath);
   const publicPageRoute = isPublicPagePath(currentPath);
   const authRoute = authModeForPath(currentPath);
   const workspaceRoute = isWorkspacePath(currentPath);
@@ -298,7 +346,7 @@ function App() {
     authLink?.kind === "email-verification" ||
     workspaceRoute ||
     authRoute ||
-    currentPath === "/",
+    scenarioRoute !== null,
   );
 
   useEffect(() => {
@@ -408,8 +456,7 @@ function App() {
         : `${t("sharedPaste")} - PasteBox`;
       return;
     }
-    if (publicPageRoute) {
-      document.title = `${t("legalNavigation")} - PasteBox`;
+    if (publicPageRoute || scenarioRoute !== null || !knownFrontendRoute) {
       return;
     }
     if (authRoute) {
@@ -424,8 +471,10 @@ function App() {
   }, [
     authRoute,
     currentViewLabel,
+    knownFrontendRoute,
     publicPageRoute,
     publicShareToken,
+    scenarioRoute,
     shareAccess?.paste.title,
     t,
     user,
@@ -1564,7 +1613,21 @@ function App() {
     );
   }
 
-  if (currentPath === "/" || !user) {
+  if (!knownFrontendRoute) {
+    return (
+      <Suspense fallback={routeFallback}>
+        <NotFoundPage
+          locale={locale}
+          onLocaleChange={handleLocaleChange}
+          onNavigate={handlePublicNavigate}
+          theme={themeMode}
+          onThemeChange={handleThemeChange}
+        />
+      </Suspense>
+    );
+  }
+
+  if (scenarioRoute !== null || !user) {
     return (
       <Suspense fallback={routeFallback}>
         <LandingPage
@@ -1573,6 +1636,8 @@ function App() {
           user={user}
           sessionChecked={sessionChecked}
           onLocaleChange={handleLocaleChange}
+          onNavigate={handlePublicNavigate}
+          scenario={scenarioRoute ?? "home"}
           theme={themeMode}
           onThemeChange={handleThemeChange}
         />

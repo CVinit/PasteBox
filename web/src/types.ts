@@ -8,6 +8,7 @@ import type {
   RedemptionBatch,
   RuntimeConfig,
   RuntimePanel,
+  SEOTrafficSummary,
   WebhookEvent,
 } from "./api";
 
@@ -74,6 +75,7 @@ export type AdminData = {
   manualWorkItems: ManualWorkItem[];
   redemptionBatches: RedemptionBatch[];
   alerts: AlertEvent[];
+  seoTraffic: SEOTrafficSummary | null;
 };
 
 export type Locale = "en" | "zh-CN" | "zh-TW" | "es";
@@ -124,6 +126,7 @@ export type AuthLink = {
 export type AuthMode = "login" | "register";
 export type AdminTab =
   | "overview"
+  | "seo"
   | "users"
   | "files"
   | "shares"
@@ -239,6 +242,7 @@ export const emptyAdminData: AdminData = {
   manualWorkItems: [],
   redemptionBatches: [],
   alerts: [],
+  seoTraffic: null,
 };
 
 export const supportedLocales: Array<{ value: Locale; label: string }> = [

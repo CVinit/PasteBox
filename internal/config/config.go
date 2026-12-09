@@ -51,6 +51,16 @@ type Config struct {
 
 	BootstrapAdminEmail    string
 	BootstrapAdminPassword string
+
+	SEO SEOConfig
+}
+
+type SEOConfig struct {
+	GoogleSiteVerification string `json:"googleSiteVerification,omitempty"`
+	BingSiteVerification   string `json:"bingSiteVerification,omitempty"`
+	IndexNowKey            string `json:"indexNowKey,omitempty"`
+	GA4MeasurementID       string `json:"ga4MeasurementId,omitempty"`
+	CloudflareBeaconToken  string `json:"cloudflareBeaconToken,omitempty"`
 }
 
 type S3Config struct {
@@ -196,6 +206,13 @@ func FromEnv() Config {
 			BotToken:   envString("PASTEBOX_TELEGRAM_BOT_TOKEN", ""),
 			ChatID:     envString("PASTEBOX_TELEGRAM_CHAT_ID", ""),
 			APIBaseURL: envString("PASTEBOX_TELEGRAM_API_BASE_URL", DefaultTelegramAPIBaseURL),
+		},
+		SEO: SEOConfig{
+			GoogleSiteVerification: envString("PASTEBOX_GOOGLE_SITE_VERIFICATION", ""),
+			BingSiteVerification:   envString("PASTEBOX_BING_SITE_VERIFICATION", ""),
+			IndexNowKey:            envString("PASTEBOX_INDEXNOW_KEY", ""),
+			GA4MeasurementID:       envString("PASTEBOX_GA4_MEASUREMENT_ID", ""),
+			CloudflareBeaconToken:  envString("PASTEBOX_CLOUDFLARE_BEACON_TOKEN", ""),
 		},
 
 		MailerProvider: envString("PASTEBOX_MAILER_PROVIDER", "log"),

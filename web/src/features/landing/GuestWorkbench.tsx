@@ -132,11 +132,15 @@ export function GuestWorkbench({
   locale,
   maxClaimQuota,
   turnstileSiteKey = "",
+  initialMode = "file",
+  initialBurnAfterReading = false,
 }: {
   config: GuestUploadConfig;
   locale: Locale;
   maxClaimQuota: number;
   turnstileSiteKey?: string;
+  initialMode?: SendMode;
+  initialBurnAfterReading?: boolean;
 }) {
   const labels = guestWorkbenchCopy[locale] ?? guestWorkbenchCopy.en;
   const transferLabels = transferCopyFor(locale);
@@ -151,7 +155,9 @@ export function GuestWorkbench({
   // count is a slot count rather than a recipient list.
   const [sendClaimQuota, setSendClaimQuota] = useState(1);
   // Burning is off unless the guest asks for it, exactly like an account send.
-  const [sendBurnAfterReading, setSendBurnAfterReading] = useState(false);
+  const [sendBurnAfterReading, setSendBurnAfterReading] = useState(
+    initialBurnAfterReading,
+  );
   useEffect(() => {
     setSendExpirySeconds((current) =>
       clampExpirySeconds(current, config.retentionSeconds),
@@ -161,7 +167,11 @@ export function GuestWorkbench({
     () => expiryOptionsFor(config.retentionSeconds, sendExpirySeconds, t),
     [config.retentionSeconds, sendExpirySeconds, t],
   );
-  const [mode, setMode] = useState<SendMode>("file");
+  const [mode, setMode] = useState<SendMode>(initialMode);
+  useEffect(() => {
+    setMode(initialMode);
+    setSendBurnAfterReading(initialBurnAfterReading);
+  }, [initialMode, initialBurnAfterReading]);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const guestTokenRef = useRef("");

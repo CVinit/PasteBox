@@ -8,7 +8,15 @@ import {
   shareTokenFromShareLink,
 } from "../shared/transferHelpers";
 
-export function PickupEntry({ locale }: { locale: Locale }) {
+export function PickupEntry({
+  locale,
+  autoFocus = false,
+  highlighted = false,
+}: {
+  locale: Locale;
+  autoFocus?: boolean;
+  highlighted?: boolean;
+}) {
   const labels = transferCopyFor(locale);
   const [value, setValue] = useState("");
   const [message, setMessage] = useState("");
@@ -47,7 +55,9 @@ export function PickupEntry({ locale }: { locale: Locale }) {
 
   return (
     <form
-      className="pickup-entry"
+      className={
+        highlighted ? "pickup-entry pickup-entry--highlighted" : "pickup-entry"
+      }
       onSubmit={(event) => {
         event.preventDefault();
         void openEntry();
@@ -63,6 +73,7 @@ export function PickupEntry({ locale }: { locale: Locale }) {
           autoCapitalize="characters"
           autoComplete="off"
           autoCorrect="off"
+          autoFocus={autoFocus}
           className="pickup-code-field"
           placeholder={labels.pickupPlaceholder}
           spellCheck={false}

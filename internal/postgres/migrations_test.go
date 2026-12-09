@@ -308,3 +308,30 @@ func TestLoadMigrationsIncludesPickupCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadMigrationsIncludesSEOTrafficMetrics(t *testing.T) {
+	migrations, err := LoadMigrations()
+	if err != nil {
+		t.Fatalf("load migrations: %v", err)
+	}
+	var migration Migration
+	for _, item := range migrations {
+		if item.Version == 16 {
+			migration = item
+			break
+		}
+	}
+	if migration.Name != "seo_traffic_metrics" || migration.Filename != "000016_seo_traffic_metrics.sql" {
+		t.Fatalf("expected seo traffic migration, got %#v", migration)
+	}
+	for _, expected := range []string{
+		"CREATE TABLE IF NOT EXISTS seo_daily_traffic",
+		"CREATE TABLE IF NOT EXISTS seo_daily_visitors",
+		"CREATE TABLE IF NOT EXISTS seo_daily_sources",
+		"CREATE TABLE IF NOT EXISTS seo_daily_pages",
+	} {
+		if !strings.Contains(migration.SQL, expected) {
+			t.Fatalf("expected seo traffic migration to contain %q", expected)
+		}
+	}
+}

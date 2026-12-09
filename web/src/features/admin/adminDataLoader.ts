@@ -8,6 +8,7 @@ import type {
   RedemptionBatch,
   RuntimeConfig,
   RuntimePanel,
+  SEOTrafficSummary,
   WebhookEvent,
 } from "../../api";
 import type { AdminData, AdminTab } from "../../types";
@@ -24,6 +25,7 @@ export type AdminClientSubset = {
   adminAlerts: () => Promise<{ alerts: AlertEvent[] }>;
   adminWebhookEvents: () => Promise<{ webhookEvents: WebhookEvent[] }>;
   adminAuditLogs: () => Promise<{ auditLogs: AuditLog[] }>;
+  adminSEOTraffic?: () => Promise<SEOTrafficSummary>;
 };
 
 export type AdminSlicePatch = {
@@ -60,6 +62,26 @@ export async function fetchAdminTabSlice(
             : {}),
           ...(manualWorkItems.status === "fulfilled"
             ? { manualWorkItems: manualWorkItems.value.items }
+            : {}),
+        },
+      };
+    }
+    case "seo": {
+      const [seoTraffic, managedConfig] = await Promise.allSettled([
+        apiClient.adminSEOTraffic
+          ? apiClient.adminSEOTraffic()
+          : Promise.resolve(null),
+        needManaged ? apiClient.adminManagedConfig() : Promise.resolve(null),
+      ]);
+      return {
+        data: {
+          ...(seoTraffic.status === "fulfilled" && seoTraffic.value
+            ? { seoTraffic: seoTraffic.value }
+            : {}),
+          ...(needManaged &&
+          managedConfig.status === "fulfilled" &&
+          managedConfig.value
+            ? { managedConfig: managedConfig.value }
             : {}),
         },
       };

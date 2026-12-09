@@ -104,6 +104,8 @@ func (s *Service) AdminUpdateManagedConfigWithContext(ctx context.Context, actor
 				merged.Stripe = update.Config.Stripe
 			case "epusdt":
 				merged.Epusdt = update.Config.Epusdt
+			case "seo":
+				merged.SEO = update.Config.SEO
 			default:
 				return ManagedConfigView{}, E(http.StatusBadRequest, "invalid_managed_config_field", "unknown application configuration field")
 			}
@@ -406,7 +408,118 @@ func normalizeManagedConfigForFields(managed config.ManagedConfig, appEnv string
 			}
 		}
 	}
+	normalizedSEO, err := normalizeManagedSEOConfig(managed.SEO)
+	if err != nil {
+		return config.ManagedConfig{}, err
+	}
+	managed.SEO = normalizedSEO
 	return managed, nil
+}
+
+func extractMetaContentToken(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if !strings.Contains(trimmed, "<") {
+		return trimmed
+	}
+	lower := strings.ToLower(trimmed)
+	idx := strings.Index(lower, "content=")
+	if idx < 0 {
+		return trimmed
+	}
+	rest := strings.TrimSpace(trimmed[idx+len("content="):])
+	if len(rest) < 2 {
+		return trimmed
+	}
+	quote := rest[0]
+	if quote != '"' && quote != '\'' {
+		return trimmed
+	}
+	end := strings.IndexByte(rest[1:], quote)
+	if end < 0 {
+		return trimmed
+	}
+	return strings.TrimSpace(rest[1 : 1+end])
+}
+
+func isSafeVerificationToken(value string) bool {
+	if len(value) == 0 || len(value) > 128 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func isSafeIndexNowKey(value string) bool {
+	if len(value) < 8 || len(value) > 128 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func isSafeGA4MeasurementID(value string) bool {
+	if !strings.HasPrefix(value, "G-") || len(value) < 6 || len(value) > 34 {
+		return false
+	}
+	suffix := value[2:]
+	for i := 0; i < len(suffix); i++ {
+		ch := suffix[i]
+		if (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func isSafeHexToken(value string, minLen int, maxLen int) bool {
+	if len(value) < minLen || len(value) > maxLen {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func normalizeManagedSEOConfig(seo config.SEOConfig) (config.SEOConfig, error) {
+	seo.GoogleSiteVerification = extractMetaContentToken(seo.GoogleSiteVerification)
+	if seo.GoogleSiteVerification != "" && !isSafeVerificationToken(seo.GoogleSiteVerification) {
+		return config.SEOConfig{}, E(http.StatusBadRequest, "invalid_seo_config", "Google site verification token must contain only letters, numbers, hyphens, underscores, or dots")
+	}
+	seo.BingSiteVerification = extractMetaContentToken(seo.BingSiteVerification)
+	if seo.BingSiteVerification != "" && !isSafeVerificationToken(seo.BingSiteVerification) {
+		return config.SEOConfig{}, E(http.StatusBadRequest, "invalid_seo_config", "Bing site verification token must contain only letters, numbers, hyphens, underscores, or dots")
+	}
+	seo.IndexNowKey = strings.TrimSpace(seo.IndexNowKey)
+	if seo.IndexNowKey != "" && !isSafeIndexNowKey(seo.IndexNowKey) {
+		return config.SEOConfig{}, E(http.StatusBadRequest, "invalid_seo_config", "IndexNow key must be 8-128 characters using letters, numbers, or hyphens")
+	}
+	seo.GA4MeasurementID = strings.ToUpper(strings.TrimSpace(seo.GA4MeasurementID))
+	if seo.GA4MeasurementID != "" && !isSafeGA4MeasurementID(seo.GA4MeasurementID) {
+		return config.SEOConfig{}, E(http.StatusBadRequest, "invalid_seo_config", "GA4 Measurement ID must match G-XXXXXXXXXX")
+	}
+	seo.CloudflareBeaconToken = strings.ToLower(strings.TrimSpace(seo.CloudflareBeaconToken))
+	if seo.CloudflareBeaconToken != "" && !isSafeHexToken(seo.CloudflareBeaconToken, 16, 64) {
+		return config.SEOConfig{}, E(http.StatusBadRequest, "invalid_seo_config", "Cloudflare Web Analytics token must be a 16-64 character hexadecimal token")
+	}
+	return seo, nil
 }
 
 func validateManagedHTTPURL(raw string, requireHTTPS bool) error {
@@ -453,6 +566,11 @@ func managedConfigAuditMetadata(managed config.ManagedConfig, secrets config.Man
 		"scannerProvider":   managed.Scanner.Provider,
 		"stripeEnabled":     managed.StripeEnabled,
 		"epusdtEnabled":     managed.EpusdtEnabled,
+		"gscVerified":       managed.SEO.GoogleSiteVerification != "",
+		"bingVerified":      managed.SEO.BingSiteVerification != "",
+		"indexNowEnabled":   managed.SEO.IndexNowKey != "",
+		"ga4Enabled":        managed.SEO.GA4MeasurementID != "",
+		"cfAnalytics":       managed.SEO.CloudflareBeaconToken != "",
 		"secretsConfigured": status,
 	}
 }

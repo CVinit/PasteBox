@@ -345,10 +345,24 @@ test("admin data loader fetches only the active tab slice and preserves loaded c
       calls.push("adminAuditLogs");
       return { auditLogs: [{ id: "au_1" }] };
     },
+    adminSEOTraffic: async () => {
+      calls.push("adminSEOTraffic");
+      return {
+        today: { pv: 10, uv: 6, googleVisits: 4, organicVisits: 5, botCrawls: 3 },
+        last7Days: { pv: 80, uv: 45, googleVisits: 32, organicVisits: 40, botCrawls: 20 },
+        last30Days: { pv: 320, uv: 190, googleVisits: 130, organicVisits: 165, botCrawls: 95 },
+        daily: [],
+        sources: [{ source: "google", visits: 130 }],
+        botSources: [{ source: "bot_google", visits: 60 }],
+        topPages: [{ path: "/", pv: 150, googleVisits: 70, organicVisits: 90 }],
+        indexedRoutes: 76,
+      };
+    },
   };
 
   const expectedInitialCalls = {
     overview: ["adminDashboard", "adminRuntimePanel", "adminManualWorkItems"],
+    seo: ["adminSEOTraffic", "adminManagedConfig"],
     users: [],
     files: [],
     shares: [],
@@ -562,6 +576,174 @@ test("modular screens render localized markup and decouple adminCopy from public
       }),
     );
     assert.ok(adminHtml.includes("admin-console"));
+  }
+});
+
+test("multilingual subdirectory routes, 6 interactive scenario tool pages, 404 screen, and AdminSEOSection render cleanly in all 4 locales", () => {
+  const load = createModuleLoader({
+    window: {
+      location: {
+        pathname: "/",
+        search: "",
+        origin: "https://www.pastebox.org",
+        href: "https://www.pastebox.org/",
+      },
+    },
+    navigator: { language: "en-US", languages: ["en-US"] },
+  });
+
+  const routing = load("./features/shared/routing");
+  const { scenarioSpecFor } = load("./i18n/seoCopy");
+  const LandingPage = load("./features/landing/LandingPage").default;
+  const NotFoundPage = load("./features/landing/NotFoundPage").default;
+  const { AdminSEOSection } = load("./features/admin/AdminSEOSection");
+  const { adminCopyFor } = load("./features/admin/adminLabels");
+
+  const zhCnParsed = routing.splitLocalizedPath("/zh-cn/clipboard");
+  assert.equal(zhCnParsed.localeFromPath, "zh-CN");
+  assert.equal(zhCnParsed.basePath, "/clipboard");
+  const zhTwParsed = routing.splitLocalizedPath("/zh-tw");
+  assert.equal(zhTwParsed.localeFromPath, "zh-TW");
+  assert.equal(zhTwParsed.basePath, "/");
+  const esParsed = routing.splitLocalizedPath("/es/legal/privacy");
+  assert.equal(esParsed.localeFromPath, "es");
+  assert.equal(esParsed.basePath, "/legal/privacy");
+  assert.equal(routing.localizedPublicPath("/clipboard", "zh-CN"), "/zh-cn/clipboard");
+  assert.equal(routing.localizedPublicPath("/zh-cn/clipboard", "en"), "/clipboard");
+  assert.equal(routing.localizedPublicPath("/zh-cn", "es"), "/es");
+  assert.equal(routing.isPublicPagePath("/zh-tw/legal/terms"), true);
+  assert.equal(routing.scenarioFromPath("/es/burn-after-reading"), "burn-after-reading");
+  assert.equal(routing.isKnownFrontendPath("/zh-cn/cli"), true);
+  assert.equal(routing.isKnownFrontendPath("/unknown-soft-404"), false);
+
+  const mockCatalog = {
+    pricingVisible: false,
+    guestUploads: {
+      enabled: true,
+      requireTurnstile: false,
+      retentionSeconds: 21600,
+      activePasteLimit: 5,
+      activeStorageBytes: 52428800,
+      singleTextBytes: 65536,
+      singleFileBytes: 10485760,
+      singlePasteBytes: 15728640,
+      attachmentsPerPasteLimit: 3,
+      dailyUploadBytes: 104857600,
+      dailyShareDownloadBytes: 104857600,
+      shareDownloadsEnabled: true,
+    },
+    transfers: { maxClaimQuota: 10 },
+    plans: [],
+    prices: [],
+  };
+
+  for (const locale of ["en", "zh-CN", "zh-TW", "es"]) {
+    for (const slug of [
+      "home",
+      "send-files",
+      "pickup",
+      "clipboard",
+      "image-share",
+      "burn-after-reading",
+      "cli",
+    ]) {
+      const spec = scenarioSpecFor(locale, slug);
+      assert.ok(spec.documentTitle.length >= 20);
+      assert.equal(spec.steps.length, 3);
+      assert.equal(spec.faqs.length, 3);
+
+      const html = renderToStaticMarkup(
+        React.createElement(LandingPage, {
+          catalog: mockCatalog,
+          locale,
+          user: null,
+          sessionChecked: true,
+          scenario: slug,
+        }),
+      );
+      assert.ok(html.includes("guest-workbench"), `${locale} ${slug} must keep GuestWorkbench in first screen`);
+      if (slug === "cli") {
+        assert.ok(html.includes("pastebox send"), `${locale} cli page must render CLI builder`);
+      }
+    }
+
+    const notFoundHtml = renderToStaticMarkup(
+      React.createElement(NotFoundPage, { locale }),
+    );
+    assert.ok(notFoundHtml.includes("404"));
+
+    const seoAdminHtml = renderToStaticMarkup(
+      React.createElement(AdminSEOSection, {
+        summary: {
+          today: { pv: 12, uv: 8, googleVisits: 5, organicVisits: 7, botCrawls: 4 },
+          last7Days: { pv: 90, uv: 50, googleVisits: 38, organicVisits: 49, botCrawls: 30 },
+          last30Days: { pv: 410, uv: 240, googleVisits: 185, organicVisits: 220, botCrawls: 112 },
+          daily: [],
+          sources: [
+            { source: "google", visits: 185 },
+            { source: "ai_search", visits: 21 },
+          ],
+          botSources: [
+            { source: "bot_google", visits: 80 },
+            { source: "bot_ai", visits: 32 },
+          ],
+          topPages: [{ path: "/zh-cn/clipboard", pv: 95, googleVisits: 44, organicVisits: 60 }],
+          indexedRoutes: 76,
+        },
+        managedView: {
+          config: {
+            version: 1,
+            site: {
+              appName: "PasteBox",
+              publicUrl: "https://www.pastebox.org",
+              supportEmail: "support@pastebox.org",
+              abuseEmail: "abuse@pastebox.org",
+              corsAllowedOrigins: ["https://www.pastebox.org"],
+            },
+            workerHeartbeatMaxAgeSeconds: 120,
+            s3: { endpoint: "", bucket: "pastebox", region: "auto", usePathStyle: false },
+            scanner: { provider: "clamav", clamav: { addr: "clamav:3310", timeout: 30 } },
+            googleOAuth: { clientId: "", redirectUrl: "" },
+            githubOAuth: { clientId: "", redirectUrl: "" },
+            turnstile: { siteKey: "", verifyUrl: "" },
+            telegram: { chatId: "", apiBaseUrl: "" },
+            mailerProvider: "smtp",
+            smtp: { host: "", port: 587, username: "", fromEmail: "", fromName: "", tlsMode: "starttls" },
+            devAuthTokens: false,
+            stripeEnabled: false,
+            epusdtEnabled: false,
+            stripe: { checkoutUrlTemplate: "" },
+            epusdt: { pid: "", checkoutUrlTemplate: "", address: "", chain: "" },
+            seo: { indexNowKey: "pastebox-key-2026" },
+          },
+          secrets: {
+            s3AccessKey: false,
+            s3SecretKey: false,
+            googleClientSecret: false,
+            githubClientSecret: false,
+            turnstileSecretKey: false,
+            telegramBotToken: false,
+            smtpPassword: false,
+            stripeWebhookSecret: false,
+            epusdtSecretKey: false,
+          },
+          updatedAt: "2026-12-09T00:00:00Z",
+        },
+        busy: false,
+        t: adminCopyFor(locale),
+        onRefresh: () => {},
+        onChangeManaged: () => {},
+        onSaveSEO: () => {},
+      }),
+    );
+    for (const rawIdentifier of ["bot_google", "bot_ai", "ai_search", "googleSiteVerification"]) {
+      assert.ok(
+        !seoAdminHtml.includes(`>${rawIdentifier}<`),
+        `AdminSEOSection in ${locale} must localize ${rawIdentifier}`,
+      );
+    }
+    assert.ok(seoAdminHtml.includes("/sitemap.xml"));
+    assert.ok(seoAdminHtml.includes("/pastebox-key-2026.txt"));
   }
 });
 

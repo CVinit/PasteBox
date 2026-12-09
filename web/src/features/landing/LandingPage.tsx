@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ArrowRight, ClipboardCopy, UserRound } from "lucide-react";
 import {
   formatBytes,
@@ -7,6 +8,7 @@ import {
 } from "../../api";
 import { copyFor } from "../../i18n/copy";
 import { landingContentFor } from "../../i18n/landingCopy";
+import { scenarioSpecFor } from "../../i18n/seoCopy";
 import type { Locale, Translate } from "../../types";
 import { PickupEntry } from "../share/PickupEntry";
 import {
@@ -14,7 +16,9 @@ import {
   type ThemeMode,
 } from "../shared/AppearanceControls";
 import { PublicFooter } from "../shared/Footers";
+import { localizedPublicPath, type ScenarioSlug } from "../shared/routing";
 import { GuestWorkbench } from "./GuestWorkbench";
+import { CliCommandBuilder, ScenarioContentSections } from "./ScenarioSections";
 
 export function landingFacts(
   catalog: PlanCatalog | null,
@@ -57,6 +61,8 @@ export function LandingPage({
   onLocaleChange,
   theme = "system",
   onThemeChange,
+  scenario = "home",
+  onNavigate,
 }: {
   catalog: PlanCatalog | null;
   locale: Locale;
@@ -65,9 +71,22 @@ export function LandingPage({
   onLocaleChange?: (locale: Locale) => void;
   theme?: ThemeMode;
   onThemeChange?: (mode: ThemeMode) => void;
+  scenario?: ScenarioSlug;
+  onNavigate?: (href: string) => void;
 }) {
   const t = copyFor(locale);
   const content = landingContentFor(locale);
+  const spec = scenarioSpecFor(locale, scenario);
+  const homeHref = localizedPublicPath("/", locale);
+  const loginHref = localizedPublicPath("/login", locale);
+  const registerHref = localizedPublicPath("/register", locale);
+  const heroTitle = scenario === "home" ? content.title : spec.h1;
+  const heroSubtitle = scenario === "home" ? content.subtitle : spec.lead;
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.title = spec.documentTitle;
+    }
+  }, [spec.documentTitle]);
   const plans = catalog?.plans ?? [];
   const visiblePaidPlanIds = new Set(
     (catalog?.prices ?? [])
@@ -94,7 +113,23 @@ export function LandingPage({
   return (
     <main className="landing-page">
       <header className="landing-nav">
-        <a className="brand-mark landing-brand" href="/">
+        <a
+          className="brand-mark landing-brand"
+          href={homeHref}
+          onClick={(event) => {
+            if (
+              onNavigate &&
+              event.button === 0 &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey
+            ) {
+              event.preventDefault();
+              onNavigate(homeHref);
+            }
+          }}
+        >
           <div className="brand-icon">
             <ClipboardCopy size={22} aria-hidden="true" />
           </div>
@@ -104,6 +139,7 @@ export function LandingPage({
           </div>
         </a>
         <nav className="landing-links" aria-label="Product navigation">
+          <a href="#seo-workflows-heading">{content.navProduct}</a>
           <a href="#security">{content.navSecurity}</a>
           {showPricing ? <a href="#pricing">{content.navPricing}</a> : null}
         </nav>
@@ -129,13 +165,13 @@ export function LandingPage({
             <>
               <a
                 className="landing-link-button"
-                href={user ? "/app" : "/login"}
+                href={user ? "/app" : loginHref}
               >
                 {t("login")}
               </a>
               <a
                 className="landing-primary-button"
-                href={user ? "/app" : "/register"}
+                href={user ? "/app" : registerHref}
               >
                 {t("register")}
               </a>
@@ -146,9 +182,16 @@ export function LandingPage({
 
       <section className="landing-hero" id="product">
         <div className="landing-copy">
-          <h1>{content.title}</h1>
-          <p className="landing-lead">{content.subtitle}</p>
-          <PickupEntry locale={locale} />
+          {scenario !== "home" ? (
+            <span className="feature-stat-tag">{spec.eyebrow}</span>
+          ) : null}
+          <h1>{heroTitle}</h1>
+          <p className="landing-lead">{heroSubtitle}</p>
+          <PickupEntry
+            autoFocus={spec.focusPickup}
+            highlighted={spec.focusPickup}
+            locale={locale}
+          />
           {facts.length > 0 ? (
             <ul className="landing-facts">
               {facts.map((fact) => (
@@ -168,19 +211,22 @@ export function LandingPage({
             ) : (
               <>
                 <span>{t("wantSavedHistory")}</span>
-                <a className="landing-inline-cta" href="/register">
+                <a className="landing-inline-cta" href={registerHref}>
                   <span>{content.primaryCta}</span>
                   <ArrowRight size={14} aria-hidden="true" />
                 </a>
               </>
             )}
           </div>
+          {spec.showCliBuilder ? <CliCommandBuilder locale={locale} /> : null}
         </div>
 
         <div className="landing-hero-art">
           {guestUploads ? (
             <GuestWorkbench
               config={guestUploads}
+              initialBurnAfterReading={spec.initialBurnAfterReading}
+              initialMode={spec.initialMode}
               locale={locale}
               maxClaimQuota={catalog?.transfers?.maxClaimQuota ?? 0}
               turnstileSiteKey={catalog?.registration?.turnstileSiteKey ?? ""}
@@ -198,6 +244,13 @@ export function LandingPage({
           </article>
         ))}
       </section>
+
+      <ScenarioContentSections
+        activeScenario={scenario}
+        locale={locale}
+        onNavigate={onNavigate}
+        spec={spec}
+      />
 
       {showPricing ? (
         <section className="landing-pricing" id="pricing">
@@ -239,7 +292,7 @@ export function LandingPage({
         </section>
       ) : null}
 
-      <PublicFooter locale={locale} />
+      <PublicFooter locale={locale} onNavigate={onNavigate} />
     </main>
   );
 }

@@ -56,6 +56,12 @@ export const managedGroups: Array<{
     fields: ["stripeEnabled", "stripe", "epusdtEnabled", "epusdt"],
     secrets: ["stripeSecretKey", "stripeWebhookSecret", "epusdtSecretKey"],
   },
+  {
+    id: "seo",
+    label: "seoAndAnalytics",
+    fields: ["seo"],
+    secrets: [],
+  },
 ];
 
 export function ManagedConfigEditor({
@@ -518,6 +524,49 @@ export function ManagedConfigEditor({
             </div>
           </article>
         </div>
+
+        <article className="admin-subcard" hidden={section !== "seo"}>
+          <div className="admin-card-head">
+            <strong>{t("seoAndAnalytics")}</strong>
+          </div>
+          <div className="form-grid">
+            <ManagedTextField
+              label={t("googleSiteVerification")}
+              value={cfg.seo?.googleSiteVerification ?? ""}
+              onChange={(googleSiteVerification) =>
+                patch({ seo: { ...(cfg.seo ?? {}), googleSiteVerification } })
+              }
+            />
+            <ManagedTextField
+              label={t("bingSiteVerification")}
+              value={cfg.seo?.bingSiteVerification ?? ""}
+              onChange={(bingSiteVerification) =>
+                patch({ seo: { ...(cfg.seo ?? {}), bingSiteVerification } })
+              }
+            />
+            <ManagedTextField
+              label={t("indexNowKey")}
+              value={cfg.seo?.indexNowKey ?? ""}
+              onChange={(indexNowKey) =>
+                patch({ seo: { ...(cfg.seo ?? {}), indexNowKey } })
+              }
+            />
+            <ManagedTextField
+              label={t("ga4MeasurementId")}
+              value={cfg.seo?.ga4MeasurementId ?? ""}
+              onChange={(ga4MeasurementId) =>
+                patch({ seo: { ...(cfg.seo ?? {}), ga4MeasurementId } })
+              }
+            />
+            <ManagedTextField
+              label={t("cloudflareBeaconToken")}
+              value={cfg.seo?.cloudflareBeaconToken ?? ""}
+              onChange={(cloudflareBeaconToken) =>
+                patch({ seo: { ...(cfg.seo ?? {}), cloudflareBeaconToken } })
+              }
+            />
+          </div>
+        </article>
       </div>
       <div className="admin-save-bar">
         <button

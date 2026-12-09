@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"pastebox/internal/app"
+	"pastebox/internal/config"
 )
 
 type rateLimiter struct {
@@ -49,17 +50,41 @@ func (s *Server) csrf(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) secureHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cfg := s.currentConfig()
 		header := w.Header()
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("X-Frame-Options", "DENY")
 		header.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
-		header.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")
-		if cfg := s.currentConfig(); cfg.AppEnv == "production" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.PublicURL)), "https://") {
+		header.Set("Content-Security-Policy", buildContentSecurityPolicy(cfg))
+		if cfg.AppEnv == "production" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.PublicURL)), "https://") {
 			header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func buildContentSecurityPolicy(cfg config.Config) string {
+	scriptSrc := "'self' https://challenges.cloudflare.com"
+	imgSrc := "'self' data:"
+	connectSrc := "'self'"
+
+	if strings.TrimSpace(cfg.SEO.GA4MeasurementID) != "" {
+		scriptSrc += " https://www.googletagmanager.com"
+		imgSrc += " https://www.google-analytics.com https://www.googletagmanager.com"
+		connectSrc += " https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com"
+	}
+	if strings.TrimSpace(cfg.SEO.CloudflareBeaconToken) != "" {
+		scriptSrc += " https://static.cloudflareinsights.com"
+		connectSrc += " https://cloudflareinsights.com"
+	}
+
+	return fmt.Sprintf(
+		"default-src 'self'; script-src %s; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src %s; font-src 'self' data:; connect-src %s; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+		scriptSrc,
+		imgSrc,
+		connectSrc,
+	)
 }
 
 func (s *Server) cors(next http.Handler) http.Handler {

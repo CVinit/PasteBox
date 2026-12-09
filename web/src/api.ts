@@ -434,6 +434,49 @@ export type ProviderStatus = {
   epusdt: ProviderConfigStatus;
 };
 
+export type ManagedSEOConfig = {
+  googleSiteVerification?: string;
+  bingSiteVerification?: string;
+  indexNowKey?: string;
+  ga4MeasurementId?: string;
+  cloudflareBeaconToken?: string;
+};
+
+export type SEOTrafficWindow = {
+  pv: number;
+  uv: number;
+  googleVisits: number;
+  organicVisits: number;
+  botCrawls: number;
+};
+
+export type SEODailyPoint = SEOTrafficWindow & {
+  day: string;
+};
+
+export type SEOSourceStat = {
+  source: string;
+  visits: number;
+};
+
+export type SEOPageStat = {
+  path: string;
+  pv: number;
+  googleVisits: number;
+  organicVisits: number;
+};
+
+export type SEOTrafficSummary = {
+  today: SEOTrafficWindow;
+  last7Days: SEOTrafficWindow;
+  last30Days: SEOTrafficWindow;
+  daily: SEODailyPoint[];
+  sources: SEOSourceStat[];
+  botSources: SEOSourceStat[];
+  topPages: SEOPageStat[];
+  indexedRoutes: number;
+};
+
 export type ManagedConfig = {
   version: number;
   site: {
@@ -479,6 +522,7 @@ export type ManagedConfig = {
     address: string;
     chain: string;
   };
+  seo?: ManagedSEOConfig;
 };
 
 export type ManagedSecretStatus = {
@@ -1337,6 +1381,7 @@ export const client = {
       method: "POST",
     }),
   adminQueues: () => api<AdminQueues>("/admin/queues"),
+  adminSEOTraffic: () => api<SEOTrafficSummary>("/admin/seo-traffic"),
   adminResolveReport: (id: string, status: "open" | "resolved" | "dismissed") =>
     api<Report>(`/admin/reports/${id}/status`, {
       method: "POST",

@@ -24,6 +24,7 @@ type ManagedConfig struct {
 	EpusdtEnabled                bool                   `json:"epusdtEnabled"`
 	Stripe                       ManagedStripeConfig    `json:"stripe"`
 	Epusdt                       ManagedEpusdtConfig    `json:"epusdt"`
+	SEO                          SEOConfig              `json:"seo"`
 }
 
 type ManagedSiteConfig struct {
@@ -134,6 +135,7 @@ func ManagedFromConfig(cfg Config) (ManagedConfig, ManagedSecrets) {
 			CheckoutURLTemplate: cfg.Epusdt.CheckoutURLTemplate,
 			Address:             cfg.Epusdt.Address, Chain: cfg.Epusdt.Chain,
 		},
+		SEO: cfg.SEO,
 	}
 	secrets := ManagedSecrets{
 		S3AccessKey: cfg.S3.AccessKey, S3SecretKey: cfg.S3.SecretKey,
@@ -187,5 +189,6 @@ func ApplyManaged(root Config, managed ManagedConfig, secrets ManagedSecrets) Co
 		CheckoutURLTemplate: managed.Epusdt.CheckoutURLTemplate,
 		Address:             managed.Epusdt.Address, Chain: managed.Epusdt.Chain,
 	}
+	root.SEO = managed.SEO
 	return root
 }
