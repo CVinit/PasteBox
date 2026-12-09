@@ -1106,3 +1106,59 @@ if (gate === "open" && unlocked) {
   background: var(--accent);
 }
 ```
+
+---
+
+## Scenario: Multilingual Subdirectory SEO Routes, Interactive Scenario Tool Pages, And Admin SEO Panel
+
+### 1. Scope / Trigger
+
+- Trigger: Any frontend change touching `web/src/features/shared/routing.ts`, `web/src/i18n/seoCopy.ts`, `LandingPage.tsx`, `ScenarioSections.tsx`, `NotFoundPage.tsx`, `AdminSEOSection.tsx`, `adminDataLoader.ts`, or `adminLabels.ts`.
+
+### 2. Signatures
+
+- Routing helpers: `splitLocalizedPath(pathname)`, `localizedPublicPath(path, locale)`, `scenarioFromPath(pathname)`, `isKnownFrontendPath(pathname)` in `web/src/features/shared/routing.ts`.
+- Scenario types: `ScenarioSlug = "home" | "send-files" | "pickup" | "clipboard" | "image-share" | "burn-after-reading" | "cli"`.
+- Scenario copy & presets: `scenarioSpecFor(locale, slug)` in `web/src/i18n/seoCopy.ts` (mirrored with `internal/httpserver/seo_catalog.go`).
+- Admin SEO slice: `AdminTab` includes `"seo"`, `fetchAdminTabSlice(..., "seo")` requests `adminSEOTraffic` and cached/fresh `adminManagedConfig` (at most 2 requests).
+
+### 3. Contracts
+
+- **4-Locale Subdirectory Sync**: English public routes live at root (`/`, `/clipboard`, `/legal/privacy`); `zh-CN`, `zh-TW`, and `es` live under `/zh-cn/...`, `/zh-tw/...`, and `/es/...`. Switching language via `AppearanceControls` on any public scenario, legal, or auth page updates the browser URL to `localizedPublicPath(currentPath, nextLocale)`. Workspace (`/app/*`) and share (`/s/<token>`) paths remain unprefixed.
+- **Tool-First Scenario Pages**: Every scenario route must keep a real interactive tool (`GuestWorkbench` pre-configured via `initialMode` / `initialBurnAfterReading`, highlighted `PickupEntry`, or `CliCommandBuilder`) in the first viewport—never a marketing-only wall.
+- **Bundle & AST Test Guardrails**:
+  - Keep `seoCopy.ts` inside the lazy landing/scenario chunk (`ScenarioSections`); do not import `seoCopy.ts` or `legalPages.ts` into `App.tsx`, `Footers.tsx`, or `PublicShareScreen.tsx`, preserving `entryChunk + shareChunk < 350 KB`.
+  - Do not declare top-level or component-local `const copy = ...` variables in files sorted alphabetically before `web/src/i18n/copy.ts` (such as `web/src/features/**`), because `scripts/test-web-workspace-layout.cjs` resolves `initializer("copy")` across concatenated source files expecting `export const copy` in `i18n/copy.ts`.
+  - Inside `AdminSEOSection.tsx`, use `AdminSelect` for time-window selection, explicit `.admin-section` / `.admin-metric-grid` / `.form-grid` classes (never `repeat(auto-fit, ...)`), and `seoSourceLabel(source, t)` so raw `snake_case` source identifiers never render.
+
+### 4. Validation & Error Matrix
+
+- Visiting `/zh-cn/burn-after-reading` -> UI locale is `zh-CN` and `GuestWorkbench` starts with `burnAfterReading === true`.
+- Visiting `/unknown-route` -> `isKnownFrontendPath` returns `false` and `App` renders `NotFoundPage` matching backend HTTP 404.
+- Raw `bot_google` or `ai_search` visible in `AdminSEOSection` -> localization bug; map via `seoSourceLabel`.
+
+### 5. Good/Base/Bad Cases
+
+- Good: Clicking an internal workflow card navigates smoothly via `history.pushState` while exposing a crawlable `<a href="/zh-cn/clipboard">` link.
+- Base: `LandingPage` with default `scenario="home"` preserves the 4 runtime-backed `landingFacts(catalog, t)` items checked by `scripts/check-web-launch-surfaces.mjs`.
+- Bad: Declaring `const copy = ...` in `features/landing/*.tsx` (breaks `initializer("copy")` in `test-web-workspace-layout.cjs`) or importing `seoCopy.ts` into `Footers.tsx` (bloats `PublicShareScreen` bundle).
+
+### 6. Tests Required
+
+- `scripts/test-web-modular-routes-and-admin.cjs`: Assert `splitLocalizedPath`, `localizedPublicPath`, `isKnownFrontendPath`, `seo` tab data-loader slice, 4-locale SSR of all 7 scenario slugs + `NotFoundPage` + `AdminSEOSection`, and async chunk isolation.
+- Run `make test-web`, `node scripts/check-web-launch-surfaces.mjs`, and `make sync-static`.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```tsx
+// In web/src/features/landing/NotFoundPage.tsx: shadows i18n/copy.ts in AST test harness!
+const copy = notFoundCopyFor(locale);
+```
+
+#### Correct
+
+```tsx
+const notFoundLabels = notFoundCopyFor(locale);
+```

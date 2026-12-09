@@ -1754,3 +1754,62 @@ SELECT COALESCE(SUM(length(p.text_body)), 0) FROM pastes p WHERE p.user_id = $1;
 SELECT COALESCE(SUM(octet_length(p.text_body)), 0) FROM pastes p WHERE p.user_id = $1;
 SELECT * FROM attachments WHERE paste_id = ANY($1) ORDER BY created_at ASC, id ASC;
 ```
+
+---
+
+## Scenario: Cookie-less SEO & Traffic Metrics Repository (`000016_seo_traffic_metrics.sql`)
+
+### 1. Scope / Trigger
+
+- Trigger: Any change touching `000016_seo_traffic_metrics.sql`, `internal/postgres/seo_metrics.go`, `internal/app/seo_metrics.go`, or `app.SEOTrafficStore`.
+
+### 2. Signatures
+
+- Interface: `app.SEOTrafficStore` (`RecordSEOTraffic(ctx, app.SEOTrafficEvent) error`, `SEOTrafficSummary(ctx, now time.Time) (app.SEOTrafficSummary, error)`)
+- PostgreSQL constructor: `postgres.NewSEOTrafficStore(pool *pgxpool.Pool)`
+- Tables: `seo_daily_traffic(metric_day, pv_count, uv_count, google_visits, organic_visits, bot_crawl_count, updated_at)`, `seo_daily_visitors(metric_day, visitor_hash)`, `seo_daily_sources(metric_day, source, is_bot, visits)`, `seo_daily_pages(metric_day, path, pv_count, google_visits, organic_visits)`
+
+### 3. Contracts
+
+- All day buckets use UTC midnight dates (`metricDay(day)`).
+- `seo_daily_visitors` stores only irreversible daily-salted HMAC hashes (`visitor_hash`), never raw IP addresses, and deduplicates daily UV atomically via `INSERT ... ON CONFLICT (metric_day, visitor_hash) DO NOTHING` (`uvDelta = tag.RowsAffected()`), lazily pruning rows older than 35 days.
+- Crawler events (`event.IsBot == true`) increment `bot_crawl_count` and `seo_daily_sources(..., is_bot = true)` within one transaction without incrementing human `pv_count`, `uv_count`, `google_visits`, `organic_visits`, or `seo_daily_pages`.
+- `seo_daily_pages` records only bounded canonical public routes—never `/s/<token>` or arbitrary user-supplied 404 paths.
+- `SEOTrafficSummary` always initializes `Daily`, `Sources`, `BotSources`, and `TopPages` as non-nil slices (`[]`) so JSON serialization never emits `null`.
+
+### 4. Validation & Error Matrix
+
+- Duplicate `visitor_hash` on the same UTC day -> `pv_count` increments by 1; `uv_count` increments by 0.
+- Bot crawl event -> `bot_crawl_count` increments by 1; human `pv_count` / `uv_count` unchanged.
+- Empty database -> `SEOTrafficSummary` returns zeroed windows, 14 zero-filled `Daily` points, and empty `[]` slices.
+
+### 5. Good/Base/Bad Cases
+
+- Good: Two pageviews from the same visitor hash on `/` and `/clipboard` yield `PV=2, UV=1`, while a `Googlebot` request on `/sitemap.xml` yields `BotCrawls=1`.
+- Base: In-memory `memorySEOTrafficStore` mirrors the exact UTC windowing and deduplication semantics for fast unit tests.
+- Bad: Storing raw client IP addresses in PostgreSQL, writing unvalidated 404 URLs into `seo_daily_pages` (unbounded table growth / token leakage), or reusing `daily_metrics` (which has a `FOREIGN KEY (user_id) REFERENCES users(id)` constraint).
+
+### 6. Tests Required
+
+- `internal/postgres/migrations_test.go`: `TestLoadMigrationsIncludesSEOTrafficMetrics`.
+- `internal/postgres/seo_metrics_test.go`: `TestSEOTrafficStoreAggregatesPVUVGVAndBotCrawls`.
+- `internal/httpserver/seo_test.go`: `TestFirstPartySEOTrafficPVUVGVAndBotSeparation`.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```sql
+-- Stores raw IP and allows unbounded arbitrary paths into page metrics.
+INSERT INTO seo_daily_visitors (metric_day, visitor_hash) VALUES ($1, $raw_client_ip);
+INSERT INTO seo_daily_pages (metric_day, path, pv_count) VALUES ($1, $raw_request_url, 1);
+```
+
+#### Correct
+
+```sql
+-- Daily-salted HMAC visitor hash + ON CONFLICT DO NOTHING for exact multi-process UV delta, canonical paths only.
+INSERT INTO seo_daily_visitors (metric_day, visitor_hash)
+VALUES ($1, $2)
+ON CONFLICT (metric_day, visitor_hash) DO NOTHING;
+```

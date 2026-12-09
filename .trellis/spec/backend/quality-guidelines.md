@@ -2261,3 +2261,68 @@ if ref.RefCount > 1 && objectExists {
 }
 stored, err = s.storePreparedObject(ctx, key, upload, stored)
 ```
+
+---
+
+## Scenario: Server-Side SEO Pre-rendering, Crawl Hardening, And Scoped Analytics CSP
+
+### 1. Scope / Trigger
+
+- Trigger: Any change touching `internal/httpserver/{server.go,seo.go,seo_catalog.go,og_image.go,middleware_security.go}`, `config.SEOConfig`, public HTML fallback routing, discovery endpoints (`/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/og-image.png`, `/<indexNowKey>.txt`), or `/api/v1/admin/seo-traffic`.
+
+### 2. Signatures
+
+- Route classifier: `classifyFrontendPath(rawPath string) classifiedFrontendRoute`
+- HTML pre-renderer: `Server.renderFrontendHTML(rawIndex []byte, classified classifiedFrontendRoute) []byte`
+- OG PNG generator: `ogImagePNG() []byte` (`1200x630` `image/png`)
+- Discovery handlers (served inside `staticFallback` so `requestRoutePath` preserves `/{frontend}` and `/{asset}` metric label cardinality): `serveRobotsTxt`, `serveSitemapXML`, `serveLLMsTxt`, `serveOGImagePNG`, `serveAnalyticsBootstrapJS`
+- Admin endpoint: `GET /api/v1/admin/seo-traffic` -> `app.SEOTrafficSummary`
+- Managed config field group: `fields: ["seo"]` on `PUT /api/v1/admin/managed-config`
+- Optional env keys: `PASTEBOX_GOOGLE_SITE_VERIFICATION`, `PASTEBOX_BING_SITE_VERIFICATION`, `PASTEBOX_INDEXNOW_KEY`, `PASTEBOX_GA4_MEASUREMENT_ID`, `PASTEBOX_CLOUDFLARE_BEACON_TOKEN`
+
+### 3. Contracts
+
+- **76 Canonical Localized Indexable URLs**: The 19 public routes (`/` + 6 tool pages `/send-files`, `/pickup`, `/clipboard`, `/image-share`, `/burn-after-reading`, `/cli` + 12 legal/support/status pages) are served across 4 locales: English at clean root paths (`hreflang="en"` and `hreflang="x-default"`), and Simplified Chinese, Traditional Chinese, and Spanish under `/zh-cn/...`, `/zh-tw/...`, and `/es/...`.
+- **Pre-rendered `<head>` & Semantic `#root`**: Every indexable HTML response returns `HTTP 200` with `<html lang="<locale>">`, unique `<title>` and `<meta name="description">`, `<link rel="canonical">`, full bidirectional `hreflang` alternates, Open Graph + Twitter tags pointing to `/og-image.png`, Schema.org JSON-LD (`Organization`, `WebSite`, `WebApplication`, `BreadcrumbList`, `FAQPage`), and crawlable semantic HTML inside `<div id="root">` replaced cleanly on React mount.
+- **Canonical Redirects & Hard 404s**: Trailing slashes or mixed-case locale prefixes on valid public routes return `301 Moved Permanently` to the canonical slashless path (preserving query strings). Unknown non-dotted paths return real **`HTTP 404 Not Found`** with `X-Robots-Tag: noindex, nofollow`; unknown dotted asset paths continue returning plain `http.NotFound` without index HTML.
+- **Private Route Indexing Lockdown**: `/s/<token>`, `/app`, `/app/*`, `/login`, `/register`, `/email-verification`, and `/password-reset` emit `X-Robots-Tag: noindex, nofollow, noarchive` and `<meta name="robots" content="noindex, nofollow, noarchive">` without a canonical tag.
+- **Strict Token Validation & Scoped CSP**: `normalizeManagedSEOConfig` auto-extracts `content="..."` when an operator pastes a full `<meta>` tag, enforces strict character allowlists (`G-[A-Z0-9]{4,32}` for GA4, hex for Cloudflare beacon, `[A-Za-z0-9-]{8,128}` for IndexNow), serves GA4 initialization via same-origin `/seo-analytics.js` so `script-src` **never** requires `'unsafe-inline'`, and appends analytics origins to CSP only when configured.
+- **Privacy-Safe First-Party Telemetry**: Public indexable GET requests (excluding prefetch headers) record buffered non-blocking `app.SEOTrafficEvent` entries separating crawler User-Agents (`bot_google`, `bot_bing`, `bot_baidu`, `bot_ai`, `bot_other`) from human PV/UV/Organic (`google` GV, `bing`, `baidu`, `duckduckgo`, `ai_search`, `social`, `direct`, `referral`). Daily UVs use a rotating daily HMAC-SHA256 hash—never storing raw visitor IPs or setting tracking cookies. `GET /api/v1/admin/seo-traffic` flushes buffered events before querying.
+
+### 4. Validation & Error Matrix
+
+- Trailing slash on `/zh-cn/` or `/clipboard/` -> `301 Moved Permanently` to `/zh-cn` or `/clipboard`.
+- Unknown frontend URL `/nonexistent-page` or `/s/` -> `404 Not Found` + `X-Robots-Tag: noindex, nofollow`.
+- Invalid characters or HTML tags in `managed.seo.*` -> `400 invalid_seo_config`.
+- Unconfigured `GA4MeasurementID` -> `GET /seo-analytics.js` returns `404`, and `Content-Security-Policy` omits Google/Cloudflare analytics hosts.
+
+### 5. Good/Base/Bad Cases
+
+- Good: `curl https://www.pastebox.org/zh-cn/burn-after-reading` returns `200`, `<html lang="zh-CN">`, Chinese H1/FAQ inside `#root`, valid `FAQPage` JSON-LD, and `hreflang` links for all 4 locales.
+- Base: `GET /s/shr_123` returns `200` SPA shell with `X-Robots-Tag: noindex, nofollow, noarchive` and never records the share path in `seo_daily_pages`.
+- Bad: Returning `200 OK` with empty `<div id="root"></div>` for unknown URLs (Soft-404), enabling `script-src 'unsafe-inline'` for GA4, or registering `/<indexNowKey>.txt` as a concrete Chi route pattern that leaks into Prometheus path labels.
+
+### 6. Tests Required
+
+- `internal/httpserver/seo_test.go`: Assert all 76 localized routes render unique titles, canonicals, `hreflang`, valid JSON-LD, and semantic `<h1>`; assert `301` redirects, hard `404` responses, private `X-Robots-Tag` headers, `1200x630` PNG decode on `/og-image.png`, XML decode on `/sitemap.xml`, XSS rejection + scoped CSP on `managed.seo`, and PV/UV/GV vs Googlebot separation on `/api/v1/admin/seo-traffic`.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```go
+// Soft-404 on every unknown URL and inline analytics script requiring unsafe-inline CSP.
+w.WriteHeader(http.StatusOK)
+w.Write(rawIndexWithInlineGtagScript)
+```
+
+#### Correct
+
+```go
+// Classify route, return real 404 on unknown URLs, and load optional GA4 bootstrap from same-origin /seo-analytics.js.
+if classified.Kind == routeNotFound {
+    statusCode = http.StatusNotFound
+    w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+}
+rendered := s.renderFrontendHTML(rawIndex, classified)
+```
